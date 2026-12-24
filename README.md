@@ -18,7 +18,7 @@ npm run dev
 
 After a game patch, `npm run data` downloads the tree again (needs Python and Pillow).
 
-Node weights for each ascendancy are in `public/tree/ascendancies.json`, made by `scripts/ascendancies.py` from `scripts/usage.json`: how often players take each node. It is a one-time snapshot of the [poe.ninja](https://poe.ninja/poe2/builds) passive heatmaps (Conquerors of Wraeclast, 2026-12-24), taken with the author's permission. Without the snapshot, weights come from the ascendancy's own nodes.
+Node weights for each ascendancy are in `public/tree/ascendancies.json`, made by `scripts/ascendancies.py` from `scripts/usage.json`: how often players take each node. It is a one-time snapshot of the [poe.ninja](https://poe.ninja/poe2/builds) passive heatmaps (Conquerors of Wraeclast, 2026-12-24). Without the snapshot, weights come from the ascendancy's own nodes.
 
 Tree data and images come from the official [poe2-skilltree-export](https://github.com/grindinggear/poe2-skilltree-export) and belong to Grinding Gear Games.
 

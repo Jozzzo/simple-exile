@@ -229,7 +229,7 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
               <span id="hero-label">I play as</span>
               <Hint title="Ascendancy">
                 <p>The specialisation of your class. In the game you pick a class first and an ascendancy later, after a trial.</p>
-                <p>Nodes that suit your ascendancy count for more when we build the tree.</p>
+                <p>Nodes that players of your ascendancy take more often count for more when we build the tree.</p>
                 <p>The class decides where on the tree you start. Nodes near your start take fewer points to reach, but every class can go anywhere. Some classes also have a few nodes of their own around the start.</p>
               </Hint>
             </div>

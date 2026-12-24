@@ -1,0 +1,103 @@
+.planner { box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 30px 36px 0; background: var(--panel); color: var(--text); font: 15px/1.35 var(--font); }
+.planner[hidden] { display: none; }
+.planner fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.planner fieldset:disabled { opacity: .5; }
+.head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+.head h2 { margin: 0; color: var(--gold-text); font: 600 30px/1.15 var(--serif); }
+.close { width: 44px; height: 44px; margin: -6px -14px -6px 0; border: 0; background: none; color: var(--muted); font: 24px/1 var(--font); cursor: pointer; }
+.reset { min-height: 36px; margin-left: auto; padding: 0 14px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; cursor: pointer; }
+.reset:hover:enabled { border-color: #f0d391; }
+.reset:disabled { color: #7d745c; cursor: default; }
+.reset + .close { margin-left: 8px; }
+.close:hover { color: #fff3d1; }
+.opener { box-sizing: border-box; min-height: 46px; padding: 0 16px; border: 1px solid #8a7038; background: #2a2314; color: #fff3d1; font: 15px/1.2 var(--font); cursor: pointer; }
+.opener:hover { border-color: #f0d391; }
+
+.field { min-width: 0; margin-bottom: 20px; }
+.caption { display: flex; align-items: center; gap: 8px; min-height: 20px; margin-bottom: 6px; color: var(--muted); font-size: 14px; }
+.who { display: grid; grid-template-columns: minmax(0, 1fr) 84px; column-gap: 20px; }
+/* Класс и очки: строка с чертой вместо коробки */
+.line {
+  box-sizing: border-box; width: 100%; height: 38px; padding: 0; border: 0; border-bottom: 1px solid #4a4638; border-radius: 0; background: none;
+  color: var(--text); font: inherit; font-size: 17px;
+}
+select.line {
+  appearance: none; padding-right: 24px; cursor: pointer; text-overflow: ellipsis;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' fill='none' stroke='%23ecdcb4' stroke-width='1.5'%3E%3Cpath d='m1 1 7 7 7-7'/%3E%3C/svg%3E") no-repeat right center;
+}
+select.line option { background: var(--raised); }
+.line::placeholder { color: var(--muted); }
+.line:hover:enabled { border-color: var(--gold-text); }
+.line:disabled { opacity: .6; cursor: default; }
+.check { display: flex; align-items: center; gap: 8px; }
+.check label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.check input { flex: none; width: 16px; height: 16px; margin: 0; cursor: inherit; }
+.check label:has(:disabled) { color: var(--muted); cursor: default; }
+.under { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+
+.sides { display: flex; justify-content: space-between; }
+.sides b { font-weight: 400; }
+.sides output { margin: 0 8px; }
+.balance { display: block; width: 100%; height: 28px; margin: 0; cursor: pointer; }
+.choose { box-sizing: border-box; width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.choose:hover:enabled { border-color: #f0d391; }
+.choose[aria-pressed="true"], .choose[aria-expanded="true"] { border-color: var(--gold-text); background: #1d1a12; color: #fff3d1; }
+.added { margin: 8px 0 0; color: var(--muted); font-size: 14px; font-style: italic; }
+
+.go { display: flex; align-items: center; gap: 12px; }
+.main { flex: 1; box-sizing: border-box; min-width: 0; min-height: 46px; padding: 0 10px; border: 0; background: #ffcf4d; color: #1a1509; font: inherit; font-weight: 600; cursor: pointer; }
+.foot { position: sticky; bottom: 0; padding: 12px 0 16px; background: var(--panel); box-shadow: 0 -10px 12px var(--panel); }
+.advice { margin: 10px 0 0; padding: 10px 14px; background: #3d2c0f; color: #ffe3a1; font-size: 14px; }
+.advice p { margin: 0; }
+.result { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.advice p + p { margin-top: 8px; }
+.main:hover:enabled { background: #ffdc7d; }
+.main:disabled { background: #1c1b19; color: #a39a80; font-weight: 400; cursor: default; }
+.bar { position: fixed; left: 408px; right: 372px; top: 124px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: fit-content; margin: 0 auto; padding: 8px 8px 8px 16px; background: var(--raised); box-shadow: var(--shadow); color: var(--text); font: 15px/1.3 var(--font); }
+.bar p { flex: 1; margin: 0; }
+.bar b { color: #fff3d1; font-weight: 600; }
+.bar .choose { width: auto; }
+
+/* Меню Features выезжает из-под левой панели */
+.drawer {
+  position: fixed; z-index: 3; left: 392px; top: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; width: min(512px, calc(100vw - 392px)); background: var(--panel); box-shadow: var(--shadow);
+  color: var(--text); font: 15px/1.35 var(--font); transition: transform .28s cubic-bezier(.2, .8, .2, 1), visibility 0s;
+}
+.drawer[inert] { transform: translateX(calc(-100% - 60px)); visibility: hidden; transition: transform .2s ease-in, visibility 0s .2s; }
+.drawer .head { flex: none; margin: 0; padding: 30px 32px 14px; }
+.drawer .choose { width: auto; min-height: 38px; padding: 0 18px; }
+.list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 32px 32px; }
+.limit { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+.limit input { box-sizing: border-box; width: 72px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font: inherit; }
+.limit input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
+@media (pointer: coarse) { .limit input { min-height: 44px; } }
+.list > p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+.clear { padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.opener:focus-visible, .close:focus-visible, .reset:focus-visible, .main:focus-visible, .choose:focus-visible, .clear:focus-visible, .line:focus-visible, .balance:focus-visible, .check input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
+
+/* На широком экране форма открыта всегда. Не хватает высоты, прокручивается она, а её кнопка на виду */
+@media (min-width: 980px) {
+  .opener, .planner .close { display: none; }
+  .planner, .planner[hidden] { display: block; flex: 1 1 0; min-height: 150px; }
+}
+/* На узком экране внизу тесно: кнопка встаёт в строку под поиском, форма открывается поверх всего */
+@media (max-width: 979px) {
+  .opener { position: fixed; right: 16px; top: 70px; }
+  .planner { position: fixed; z-index: 1; left: 0; top: 0; bottom: 0; width: min(392px, 100vw); padding: 24px 24px 0; box-shadow: var(--shadow); }
+  .drawer { z-index: 5; left: 0; width: min(512px, 100vw); }
+  .drawer .head { padding: 24px 24px 14px; }
+  .list { padding: 0 24px 24px; }
+}
+@media (max-width: 1339px) { .bar { right: 16px; } }
+@media (max-width: 979px) { .bar { left: 16px; top: 124px; } }
+@media (pointer: coarse) { .check label, .reset { min-height: 44px; } .under { margin-top: 0; } .balance, .line { height: 44px; } .choose, .drawer .choose { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .drawer, .drawer[inert] { transition: none; } }
+.drawer:focus { outline: none; }   /* фокус здесь только чтобы Tab пошёл по списку */
+/* Хватает высоты, и поля стоят свободнее */
+@media (min-width: 980px) and (min-height: 800px) {
+  .planner { padding-top: 36px; }
+  .planner .head { margin-bottom: 34px; }
+  .field { margin-bottom: 32px; }
+  .caption { margin-bottom: 10px; }
+}

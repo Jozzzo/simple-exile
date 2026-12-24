@@ -1,0 +1,325 @@
+'use client';
+
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { ATTRIBUTES, POINT_LIMIT, sumAttributes, type Build } from '@/lib/build';
+import { classTree } from '@/lib/class-tree';
+import { importance, makeBuild } from '@/lib/planner';
+import type { Side, TreeData } from '@/lib/tree-types';
+import BonusList from './BonusList';
+import Hint from './Hint';
+import shared from './BuildPanel.module.css';
+import own from './Planner.module.css';
+
+const styles = { ...shared, ...own };
+
+interface Props {
+  /** общее дерево: у класса, для которого подбираем, оно может быть своё */ base: TreeData;
+  starts: { index: number; names: string[] }[];
+  /** какой класс из стоящих на этом старте; undefined: игрок не говорил, а их там два */ classOf: (start: number) => string | undefined;
+  onClass: (name: string) => void;
+  build: Build;
+  /** бонусы, выбранные в фильтре: с них удобно начать */ filter: string[];
+  /** Keystone, которые надо взять */ keystones: number[];
+  onKeystones: (keystones: number[]) => void;
+  /** сейчас их выбирают на дереве */ choosing: boolean;
+  onChoosing: (on: boolean) => void;
+  /** выбрали класс, пока дерево пустое */ onStart: (start: number | null) => void;
+  /** итог подбора, пока сборку не изменили */ report: string[] | null;
+  /** кнопка выгрузки в игру */ children: ReactNode;
+  /** подбор начался или закончился */ onBusy: (busy: boolean) => void;
+  onDone: (build: Build, report: string[]) => void;
+}
+
+const NARROW = '(max-width: 979px)';   // как в Planner.module.css
+const JEWELS = 'Jewel Sockets';        // как в scripts/build-tree.py
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const toNumber = (text: string, max: number) => Math.min(max, Math.max(0, Math.floor(Number(text)) || 0));
+
+export default function Planner({ base, starts, classOf, onClass, build, filter, keystones, onKeystones, choosing, onChoosing, onStart, report, onBusy, onDone, children }: Props) {
+  // Компонент появляется только в браузере, после загрузки дерева, поэтому ширину можно спросить сразу
+  const [open, setOpen] = useState(() => !matchMedia(NARROW).matches);
+  /** класс для следующего подбора, если на дереве сейчас сборка другого; null: тот же */
+  const [chosen, setChosen] = useState<number | null>(null);
+  /** null: список ещё не трогали, берём бонусы из фильтра */
+  const [edited, setBonuses] = useState<string[] | null>(null);
+  const bonuses = edited ?? filter;
+  const [points, setPoints] = useState('');
+  const [wanted, setWanted] = useState(['', '', '']);
+  /** сколько процентов внимания урону, остальное выживаемости */
+  const [damage, setDamage] = useState(50);
+  /** сколько гнёзд нужно; пусто: сколько выгодно */
+  const [sockets, setSockets] = useState('');
+  const [keep, setKeep] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  /** открыто меню Features */
+  const [listing, setListing] = useState(false);
+  const featuresRef = useRef<HTMLButtonElement>(null), listRef = useRef<HTMLElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const jobRef = useRef<AbortController | null>(null);
+  useEffect(() => () => jobRef.current?.abort(), []);
+  const busy = progress !== null;
+  useEffect(() => onBusy(busy), [busy, onBusy]);
+
+  // Дерево очистили, и выбранный раньше класс можно поставить сразу
+  useEffect(() => { if (chosen !== null && !build.taken.size) { setChosen(null); onStart(chosen); } }, [chosen, build, onStart]);
+
+  const taken = build.taken.size, kept = keep && taken > 0;
+  /** Классы с одного старта отличаются только свойствами части узлов, поэтому смена между ними сборку не трогает */
+  function pickClass(name: string) {
+    const place = starts.find(s => s.names.includes(name));
+    if (!place) return;
+    onClass(name);
+    setChosen(place.index === build.start ? null : place.index);
+  }
+
+  const start = kept ? build.start : chosen ?? build.start;
+  const hero = start === null ? undefined : classOf(start);
+  const tree = classTree(base, hero);
+  // Продолжая сборку, тратим всё, что осталось
+  const budget = kept ? POINT_LIMIT - taken : points === '' ? POINT_LIMIT : toNumber(points, POINT_LIMIT);
+  const attributes = wanted.map(text => toNumber(text, 999));
+  const allSockets = base.bonuses.find(b => b.title === JEWELS)!.nodes.length;
+  const limit = sockets === '' || !bonuses.includes(JEWELS) ? undefined : Math.max(1, toNumber(sockets, allSockets));
+  const force = importance(damage / 100), sideOf = new Map(tree.bonuses.map(b => [b.title, b.side]));
+  /** ползунок сдвинут до упора, и этот бонус не нужен */
+  const ignored = (title: string) => { const side = sideOf.get(title); return !!side && !force[side]; };
+  const sides = new Set(bonuses.map(title => sideOf.get(title)));
+  // Стороны, для которой ничего не выбрано, может не хватать. Если ползунок её выключил, игрок так и хотел, и советовать нечего
+  const absent: Side | undefined = !bonuses.length ? undefined : !sides.has('survival') ? 'survival' : sides.size === 1 ? 'damage' : undefined;
+  const advice = absent && force[absent] ? `You haven't picked any ${absent} features. That's fine, but we recommend adding at least one.`
+    // Одни Keystone: подбор только дойдёт до них, а остальные очки потратить будет не на что
+    : keystones.length && !bonuses.length ? `You've only picked keystones. Add some ${(['damage', 'survival'] as const).filter(side => force[side]).join(' and ')} features too, so the rest of your points go to something useful.`
+    : '';
+  /** Гнёзда полезны любой сборке. Молчим, если они уже выбраны или есть в сборке, которую продолжаем */
+  const jewels = bonuses.length > 0 && !bonuses.includes(JEWELS) && !(kept && [...build.taken].some(i => tree.nodes[i].k === 'jewel'));
+  const missing = start === null ? 'Choose a class'
+    : !budget ? (kept ? 'No points left to spend' : 'No points to spend')
+    : !bonuses.length && !keystones.length && !attributes.some(Boolean) ? 'Add a feature, keystone or attribute'
+    : bonuses.length && bonuses.every(ignored) && !keystones.length && !attributes.some(Boolean) ? `Add a ${damage ? 'damage' : 'survival'} feature or move the slider` : '';
+
+  function list(on: boolean) {
+    setListing(on);
+    if (on) onChoosing(false); else featuresRef.current?.focus();
+  }
+  // Escape и клик по дереву закрывают меню
+  useEffect(() => {
+    if (!listing) return;
+    listRef.current?.focus({ preventScroll: true });
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { setListing(false); featuresRef.current?.focus(); } };
+    const away = (e: PointerEvent) => { if (e.target instanceof HTMLCanvasElement) setListing(false); };
+    addEventListener('keydown', escape);
+    addEventListener('pointerdown', away);
+    return () => { removeEventListener('keydown', escape); removeEventListener('pointerdown', away); };
+  }, [listing]);
+
+  function choose(on: boolean) {
+    setListing(false);
+    if (matchMedia(NARROW).matches) setOpen(!on);   // на узком экране форма уступает место дереву и потом возвращается
+    onChoosing(on);
+  }
+  useEffect(() => {
+    if (!choosing) return;
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') onChoosing(false); };
+    addEventListener('keydown', escape);
+    return () => removeEventListener('keydown', escape);
+  }, [choosing, onChoosing]);
+
+  /** Форма как в начале. Класс у готовой сборки свой, его убираем, только пока дерево пустое */
+  const touched = bonuses.length > 0 || keystones.length > 0 || points !== '' || wanted.some(Boolean) || damage !== 50 || kept || chosen !== null || (!taken && start !== null);
+  function reset() {
+    setChosen(null);
+    setBonuses(filter.length ? [] : null);
+    setPoints('');
+    setWanted(['', '', '']);
+    setSockets('');
+    setDamage(50);
+    setKeep(false);
+    onKeystones([]);
+    onChoosing(false);
+    if (!taken && build.start !== null) onStart(null);
+  }
+
+  async function run() {
+    if (start === null) return;
+    onChoosing(false);
+    setListing(false);
+    const job = jobRef.current = new AbortController();
+    setProgress(0);
+    const next = await makeBuild(tree, { start, keep: kept ? build : undefined, points: budget, bonuses, balance: damage / 100, sockets: limit, keystones, attributes }, job.signal, setProgress);
+    if (job.signal.aborted || !next) return;
+    setProgress(null);
+    setChosen(null);
+    if (matchMedia(NARROW).matches) setOpen(false);   // на узком экране форма закрывает дерево
+    const spent = next.taken.size - (kept ? taken : 0), got = sumAttributes(tree, next);
+    onDone(next, [
+      `${plural(spent, 'point')} spent${spent < budget ? `, ${budget - spent} left over` : ''}`,
+      ...keystones.map(i => `${tree.nodes[i].n}: ${next.taken.has(i) ? 'taken' : 'no points left to reach it'}`),
+      ...bonuses.map(title => {
+        const count = tree.bonuses.find(b => b.title === title)!.nodes.filter(i => next.taken.has(i)).length;
+        if (count && title === JEWELS && limit !== undefined && count < limit) return `${title}: only ${count} of ${limit} fits`;
+        return count ? `${title}: ${plural(count, 'node')}` : ignored(title) ? `${title}: skipped, the slider is all ${damage ? 'damage' : 'survival'}` : `${title}: no points left to reach it`;
+      }),
+      ...ATTRIBUTES.flatMap((name, k) => got[k] < attributes[k] ? [`${name}: only ${got[k]} of ${attributes[k]} fits`] : []),
+    ]);
+  }
+  function stop() { jobRef.current?.abort(); setProgress(null); }
+
+  return (
+    <>
+    <button ref={buttonRef} type="button" className={styles.opener} aria-expanded={open} aria-controls="planner" onClick={() => setOpen(!open)}>Build it for me</button>
+    <form id="planner" className={styles.planner} aria-label="Build it for me" hidden={!open}
+      onScroll={e => e.currentTarget.querySelectorAll<HTMLElement>(':popover-open').forEach(hint => hint.hidePopover())}
+      onKeyDown={e => {   // сначала Escape закрывает подсказку или меню, потом форму, если она поверх дерева
+        if (e.key !== 'Escape' || listing || choosing || e.currentTarget.querySelector(':popover-open') || !matchMedia(NARROW).matches) return;
+        setOpen(false);
+        buttonRef.current?.focus();
+      }}
+      onSubmit={e => { e.preventDefault(); if (progress === null && !missing) run(); }}>
+      <div className={styles.head}>
+        <h2>Build it for me</h2>
+        <button type="button" className={styles.reset} aria-label="Clear the form" disabled={!touched || progress !== null} onClick={reset}>Clear</button>
+        <button type="button" className={styles.close} aria-label="Close" onClick={() => setOpen(false)}>×</button>
+      </div>
+      <fieldset disabled={progress !== null}>
+        <div className={kept ? undefined : styles.who}>
+          <div className={styles.field}>
+            <div className={styles.caption}>
+              <label htmlFor="plan-class">I play as</label>
+              <Hint title="Class">
+                <p>The class of your character. In the game you choose it once, when you create the character.</p>
+                <p>It decides where on the tree you start. Nodes near your start take fewer points to reach, but every class can go anywhere. Some classes also have a few nodes of their own around the start.</p>
+              </Hint>
+            </div>
+            <select id="plan-class" className={styles.line} disabled={kept} value={hero ?? ''} onChange={e => pickClass(e.target.value)}>
+              {!hero && <option value="">{start === null ? 'Choose a class' : starts.find(s => s.index === start)!.names.join(' or ')}</option>}
+              {starts.flatMap(s => s.names).sort().map(name => <option key={name}>{name}</option>)}
+            </select>
+          </div>
+          {!kept && (
+            <div className={styles.field}>
+              <div className={styles.caption}>
+                <label htmlFor="plan-points">Points</label>
+                <Hint title="Points">
+                  <p>One point takes one node. You get them by levelling up and from some quests.</p>
+                  <p>Leave this empty to plan all {POINT_LIMIT}, or enter fewer to see a build for a lower level.</p>
+                </Hint>
+              </div>
+              <input id="plan-points" className={styles.line} type="number" inputMode="numeric" min={1} max={POINT_LIMIT} placeholder={String(POINT_LIMIT)} value={points} onChange={e => setPoints(e.target.value)} />
+            </div>
+          )}
+        </div>
+        <div className={styles.field}>
+          <div className={styles.check}>
+            <label>
+              <input type="checkbox" checked={kept} disabled={!taken} aria-describedby="plan-keep" onChange={e => setKeep(e.target.checked)} />
+              Continue my current build
+            </label>
+            <Hint title="Continue my build">
+              <p>You can start the build yourself: click nodes on the tree and take the branch you like.</p>
+              <p>Then tick this and press the button below. Your nodes stay where they are, and the points you have left go to the features, keystones and attributes you asked for.</p>
+              <p>Without the tick, the tree is built again from the start.</p>
+            </Hint>
+          </div>
+          <p id="plan-keep" className={styles.under}>{!taken ? 'Take some nodes on the tree first' : kept ? `Keeps your ${plural(taken, 'point')} and spends the other ${budget}` : `Keeps your ${plural(taken, 'point')} and spends the rest`}</p>
+        </div>
+        <div className={styles.field}>
+          <div className={styles.caption}>
+            <label htmlFor="plan-balance">I want my build to</label>
+            <Hint title="Survive or damage">
+              <p>Surviving means taking hits without dying. Damage means killing faster.</p>
+              <p>You can&apos;t afford everything, so this decides which of your features get points first. At 50% both sides matter equally. All the way to one side, features of the other side are ignored.</p>
+            </Hint>
+          </div>
+          <div className={styles.sides}><b>Survive<output>{100 - damage}%</output></b><b><output>{damage}%</output>Damage</b></div>
+          <input id="plan-balance" className={styles.balance} style={{ '--at': damage / 100 } as CSSProperties} type="range" min={0} max={100} step={5} value={damage} aria-valuetext={`${100 - damage}% survive, ${damage}% damage`} onChange={e => setDamage(Number(e.target.value))} />
+        </div>
+        <div className={styles.field}>
+          <div className={styles.caption}>
+            <span id="keystones-label">Keystones I need are</span>
+            <Hint title="Keystones">
+              <p>Big nodes that change how your character works. Most give something strong and take something away, so read them before picking.</p>
+              <p>The build goes to the ones you pick first and never takes any others. You can skip this if you&apos;re not sure.</p>
+            </Hint>
+          </div>
+          <button type="button" className={styles.choose} aria-pressed={choosing} aria-describedby="keystones-label" onClick={() => choose(!choosing)}>
+            {choosing ? 'Done' : 'Pick keystones'}
+          </button>
+          {keystones.length > 0 && <p className={styles.added}>Added: {keystones.map(i => tree.nodes[i].n).join(', ')}</p>}
+        </div>
+        <div className={styles.field}>
+          <div className={styles.caption}>
+            <span id="features-label">Features I want</span>
+            <Hint title="Features">
+              <p>What your character should be good at, such as Life, Fire Damage or Attack Speed.</p>
+              <p>The build looks for nodes that give these. Nodes for weapons and playstyles you didn&apos;t add are skipped, so add the weapon you use.</p>
+            </Hint>
+          </div>
+          <button ref={featuresRef} type="button" className={styles.choose} aria-expanded={listing} aria-controls="features" aria-describedby="features-label" onClick={() => list(!listing)}>Add features</button>
+          {bonuses.length > 0 && <p className={styles.added}>Added: {bonuses.map(title => title === JEWELS && limit !== undefined ? `${title} (${limit})` : title).join(', ')}</p>}
+        </div>
+        <div className={styles.field} role="group" aria-label="Attributes I need">
+          <div className={styles.caption}>
+            <span>Attributes I need</span>
+            <Hint title="Attributes">
+              <p>Weapons, armour and skills ask for a certain amount of Strength, Dexterity or Intelligence before you can use them.</p>
+              <p>Enter how much the tree should give you. Every 5 cost about one point, so leave these empty if your gear already covers it.</p>
+            </Hint>
+          </div>
+          <div className={styles.three}>
+            {ATTRIBUTES.map((name, k) => (
+              <label key={name}>
+                {name}
+                <input className={styles.number} type="number" inputMode="numeric" min={0} max={999} step={5} placeholder="0" value={wanted[k]}
+                  onChange={e => setWanted(wanted.map((w, i) => i === k ? e.target.value : w))} />
+              </label>
+            ))}
+          </div>
+        </div>
+      </fieldset>
+      <div className={styles.foot}>
+        <div className={styles.go}>
+        {progress === null
+          ? <button type="submit" className={styles.main} disabled={!!missing}>{missing || (kept ? `Continue with ${plural(budget, 'point')}` : 'Build it')}</button>
+          : <button type="button" className={styles.main} onClick={stop}>Building, {Math.round(progress * 100)}%. Cancel</button>}
+        <Hint title="Build it">
+          <p>Finds a tree for you: the class, keystones, features and attributes you picked above, within the points you have.</p>
+          <p>It replaces the tree you have now. To keep your nodes, tick Continue my current build first.</p>
+          <p>You can change any node afterwards, or press Undo to go back.</p>
+        </Hint>
+        </div>
+        {children}
+        {report && !busy && <p className={styles.result} role="status">{report.join(' · ')}</p>}
+        {(advice || jewels) && (
+          <div className={styles.advice} role="status">
+            {advice && <p>{advice}</p>}
+            {jewels && <p>We {advice && 'also '}recommend adding Jewel Sockets. Each one holds a jewel with extra bonuses.</p>}
+          </div>
+        )}
+      </div>
+    </form>
+    {createPortal(
+      <section ref={listRef} id="features" className={styles.drawer} aria-label="Features" tabIndex={-1} inert={!listing}>
+        <div className={styles.head}>
+          <h2>Features</h2>
+          <button type="button" className={styles.choose} onClick={() => list(false)}>Done</button>
+        </div>
+        <div className={styles.list}>
+          <p>The number shows how many nodes give it.{bonuses.length > 0 && <> {bonuses.length} added. <button type="button" className={styles.clear} onClick={() => setBonuses([])}>Clear all</button></>}</p>
+          <BonusList bonuses={tree.bonuses} picked={bonuses} onPicked={setBonuses} extra={title => title === JEWELS && bonuses.includes(JEWELS) && (
+            <label className={styles.limit}>
+              How many
+              <input type="number" inputMode="numeric" min={1} max={allSockets} placeholder="Any" value={sockets} onChange={e => setSockets(e.target.value)} />
+            </label>
+          )} />
+        </div>
+      </section>, document.body)}
+    {choosing && (
+      <div id="keystone-bar" className={styles.bar} role="status">
+        <p><b>Only keystones are shown.</b> Click the ones you want{keystones.length ? `, ${keystones.length} picked` : ''}.</p>
+        <button type="button" className={styles.choose} onClick={() => choose(false)}>Done</button>
+      </div>
+    )}
+    </>
+  );
+}

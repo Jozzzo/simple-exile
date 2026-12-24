@@ -3,17 +3,37 @@
 .canvas[data-cursor="act"] { cursor: pointer; }
 .canvas[data-cursor="drag"] { cursor: grabbing; }
 .tip {
-  position: fixed; left: 0; top: 0; box-sizing: border-box; max-width: min(340px, calc(100vw - 24px));
-  padding: 12px 16px 14px; background: rgba(12, 13, 15, .96); border: 1px solid #4b412b;
-  color: #a9b4cf; font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+  position: fixed; z-index: 6; left: 0; top: 0; box-sizing: border-box; max-width: min(340px, calc(100vw - 24px));
+  padding: 12px 16px 14px; background: var(--raised); box-shadow: var(--shadow);
+  color: #a9b4cf; font: 14px/1.45 var(--font);
   pointer-events: none; visibility: hidden;
 }
-.tip b { display: block; color: #ecdcb4; font: 600 18px/1.25 "Palatino Linotype", Palatino, Georgia, serif; text-wrap: balance; }
+.tip b { display: block; color: #ecdcb4; font: 600 18px/1.25 var(--serif); text-wrap: balance; }
 .tip p { margin: 6px 0 0; white-space: pre-line; }
 .tip em { font-style: normal; color: #dfe5f3; }
-.total { margin-top: 10px; padding-top: 4px; border-top: 1px solid #2e2a1f; }
+.total { margin-top: 14px; }
 .total p { color: #8f8871; font-size: 13px; }
 .total ul { margin: 4px 0 0; padding: 0; list-style: none; }
 .total li { margin-top: 3px; white-space: pre-line; }
 .tip .action { color: #b9a67a; font-size: 13px; }
-.error { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; color: #ecdcb4; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+.error { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; color: #ecdcb4; font: 16px/1.5 var(--font); }
+
+/* Слева форма подбора, справа сборка и её итоги. На узком экране сборка внизу, над ней итоги, а форма открывается поверх дерева */
+.left { position: fixed; z-index: 4; left: 0; top: 0; }
+.right { position: fixed; z-index: 3; left: 16px; bottom: 44px; display: flex; flex-direction: column-reverse; gap: 8px; width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 180px); }
+.transparency, .game { display: none; }
+.gameNarrow { margin-top: 12px; }
+@media (min-width: 980px) {
+  .game { flex: none; display: block; margin-top: 10px; }
+  .transparency { flex: none; display: block; padding: 20px 24px 0; color: var(--muted); font: 14px/1.3 var(--font); }
+  .transparency span { display: flex; justify-content: space-between; }
+  .transparency output { color: var(--text); }
+  .transparency input { display: block; width: 100%; height: 24px; margin: 2px 0 0; cursor: pointer; }
+  .transparency input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
+  .left { bottom: 0; display: flex; flex-direction: column; width: 392px; background: var(--panel); box-shadow: var(--shadow); }
+  .right { left: auto; right: 0; bottom: 36px; flex-direction: column; gap: 0; width: 356px; max-height: calc(100dvh - 200px); background: var(--panel); box-shadow: var(--shadow); }
+}
+/* Пока экран не очень широкий, справа вверху стоит поиск, и столбец прижат к низу */
+@media (min-width: 1340px) { .right { top: 0; bottom: auto; max-height: 100dvh; } }
+/* Пока на узком экране выбирают Keystone, весь экран отдан дереву */
+@media (max-width: 979px) { body:has([id="keystone-bar"]) .right > section { display: none; } }

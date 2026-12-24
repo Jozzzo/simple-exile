@@ -1,1 +1,26 @@
+:root {
+  --panel: #08090d; --raised: #14161c;
+  --gold-text: #d9c9a3; --text: #ecdcb4; --muted: #8f8a7c; --line: #57492c;
+  --shadow: 0 12px 40px 8px rgba(0, 0, 0, .85);
+  color-scheme: dark;
+}
 html, body { margin: 0; height: 100%; overflow: hidden; background: #07090c; }
+body { --font: var(--font-inter), "Segoe UI", system-ui, sans-serif; --serif: var(--font-serif), Palatino, Georgia, serif; font-family: var(--font); }
+
+* { scrollbar-width: thin; scrollbar-color: #3a3527 transparent; }
+
+/* Ползунки: --at это доля от 0 до 1, до неё линия светлая */
+input[type="range"] { --track: linear-gradient(to right, var(--gold-text) calc(8px + (100% - 16px) * var(--at, 0)), #2b2c30 0); appearance: none; background: none; }
+input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--track); }
+input[type="range"]::-moz-range-track { height: 2px; background: var(--track); }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -7px; border-radius: 50%; background: var(--gold-text); }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--gold-text); }
+
+/* Галочки: пустые тёмные с тонкой рамкой, выбранные золотые. Переключатель Simple view рисуется отдельно */
+input[type="checkbox"]:not([role="switch"]) { appearance: none; box-sizing: border-box; border: 1px solid #6b5d3e; border-radius: 2px; background: #0d0e12 center / 10px 8px no-repeat; }
+input[type="checkbox"]:not([role="switch"]):checked {
+  border-color: #d9b85c; background-color: #d9b85c;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8' fill='none' stroke='%231a1509' stroke-width='2'%3E%3Cpath d='m1 4 3 3 5-6'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:not([role="switch"]):enabled:hover { border-color: #f0d391; }
+input[type="checkbox"]:not([role="switch"]):disabled { border-color: #3a3527; }

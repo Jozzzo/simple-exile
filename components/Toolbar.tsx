@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { POINT_LIMIT } from '@/lib/build';
 import type { BonusData } from '@/lib/tree-types';
+import BonusList from './BonusList';
 import styles from './Toolbar.module.css';
 
 interface Props {
@@ -12,10 +14,15 @@ interface Props {
   onPicked: (picked: string[]) => void;
   simple: boolean;
   onSimple: (on: boolean) => void;
+  /** сколько очков потрачено */ spent: number;
+  /** сколько очков уже взято при показе прокачки; spent значит вся сборка */ now: number;
+  onNow: (points: number) => void;
+  /** undefined, если отменять нечего */ onUndo?: () => void;
+  /** очистить дерево; undefined, если оно уже пустое */ onClear?: () => void;
   /** сколько узлов подошло; undefined, если ничего не ищем */ count?: number;
 }
 
-export default function Toolbar({ bonuses, query, onQuery, picked, onPicked, simple, onSimple, count }: Props) {
+export default function Toolbar({ bonuses, query, onQuery, picked, onPicked, simple, onSimple, spent, now, onNow, onUndo, onClear, count }: Props) {
   const [open, setOpen] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -31,13 +38,13 @@ export default function Toolbar({ bonuses, query, onQuery, picked, onPicked, sim
   }, [open]);
 
   const toggle = (title: string) => onPicked(picked.includes(title) ? picked.filter(t => t !== title) : [...picked, title]);
-  const groups = [...new Set(bonuses.map(b => b.group))];
 
   return (
     <div ref={barRef} className={styles.bar}>
-      <div className={styles.row}>
+      <div className={styles.rows}>
+        <div className={styles.row}>
         <input className={styles.search} type="search" value={query} onChange={e => onQuery(e.target.value)}
-          placeholder="Search nodes" aria-label="Search nodes by name or effect" autoComplete="off" spellCheck={false} />
+          placeholder="Search" aria-label="Search nodes by name or effect" autoComplete="off" spellCheck={false} />
         <button ref={buttonRef} type="button" className={styles.button} aria-expanded={open} aria-controls="bonus-filter" onClick={() => setOpen(!open)}>
           Filter{picked.length > 0 && ` (${picked.length})`}
         </button>
@@ -45,24 +52,28 @@ export default function Toolbar({ bonuses, query, onQuery, picked, onPicked, sim
           <input type="checkbox" role="switch" checked={simple} onChange={e => onSimple(e.target.checked)} />
           Simple view
         </label>
+        <div className={styles.points} role="status" aria-label={`${spent} of ${POINT_LIMIT} points used`}>
+          <span><b>{spent}</b> / {POINT_LIMIT}<span className={styles.word}> points</span></span>
+          <i style={{ width: `${spent / POINT_LIMIT * 100}%` }} />
+        </div>
+        <button type="button" className={`${styles.button} ${styles.wipe}`} disabled={!onUndo} onClick={onUndo}>Undo</button>
+        <button type="button" className={`${styles.button} ${styles.wipe}`} disabled={!onClear} onClick={onClear}>Clear tree</button>
+        </div>
+        <div className={styles.row}>
+        <div className={styles.order}>
+          <label htmlFor="skill-order">Skill order</label>
+          <button type="button" aria-label="Previous step" disabled={now <= 0} onClick={() => onNow(now - 1)}>−</button>
+          <input id="skill-order" type="range" min={0} max={spent || 1} disabled={!spent} style={{ '--at': spent ? now / spent : 0 } as CSSProperties} value={now} aria-valuetext={`${now} of ${spent} points`} onChange={e => onNow(Number(e.target.value))} />
+          <button type="button" aria-label="Next step" disabled={now >= spent} onClick={() => onNow(now + 1)}>+</button>
+          <output htmlFor="skill-order">{spent > 0 && `${now} of ${spent}`}</output>
+        </div>
+        </div>
       </div>
 
       {open && (
         <div id="bonus-filter" className={styles.panel}>
           <p className={styles.hint}>Show only nodes that give any of these:</p>
-          {groups.map(group => (
-            <fieldset key={group} className={styles.group}>
-              <legend>{group}</legend>
-              <div className={styles.options}>
-                {bonuses.filter(b => b.group === group).map(b => (
-                  <label key={b.title} className={styles.option}>
-                    <input type="checkbox" checked={picked.includes(b.title)} onChange={() => toggle(b.title)} />
-                    {b.title} <span>{b.nodes.length}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ))}
+          <BonusList bonuses={bonuses} picked={picked} onPicked={onPicked} />
         </div>
       )}
 

@@ -1,17 +1,20 @@
-.bar { position: fixed; left: 16px; top: 16px; display: flex; flex-direction: column; gap: 8px; width: min(620px, calc(100vw - 32px)); pointer-events: none; font: 15px/1.2 "Segoe UI", system-ui, sans-serif; }
+.bar { position: fixed; left: 16px; top: 16px; display: flex; flex-direction: column; gap: 8px; width: min(620px, calc(100vw - 32px)); pointer-events: none; font: 15px/1.2 var(--font); }
+.bar:has([aria-expanded="true"]) { z-index: 5; }   /* список фильтра поверх итогов и формы */
 .bar > * { pointer-events: auto; }
+.rows { display: flex; flex-direction: column; gap: 8px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .search {
-  flex: 1 1 220px; min-width: 0; box-sizing: border-box; height: 46px; padding: 0 14px; border: 1px solid #4b412b; border-radius: 0;
-  background: rgba(12, 13, 15, .96); color: #ecdcb4; font: inherit; color-scheme: dark;
+  flex: 1 1 220px; min-width: 0; box-sizing: border-box; height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 0;
+  background: var(--panel); color: #ecdcb4; font: inherit; color-scheme: dark;
 }
 .search::placeholder { color: #a39a80; }
-.button { min-height: 46px; padding: 0 16px; border: 1px solid #4b412b; background: rgba(12, 13, 15, .96); color: #ecdcb4; font: inherit; cursor: pointer; }
-.button:hover, .button[aria-expanded="true"] { border-color: #a08a58; }
+.button { min-height: 46px; padding: 0 16px; border: 1px solid var(--line); background: var(--panel); color: #ecdcb4; font: inherit; cursor: pointer; }
+.button:disabled { color: #7d745c; cursor: default; }
+.button:hover:enabled, .button[aria-expanded="true"] { border-color: #a08a58; }
 .switch {
   display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px 0 12px;
-  background: rgba(12, 13, 15, .96); border: 1px solid #4b412b; color: #ecdcb4; cursor: pointer; user-select: none;
-  font: 15px/1.2 "Segoe UI", system-ui, sans-serif;
+  background: var(--panel); border: 1px solid var(--line); color: #ecdcb4; cursor: pointer; user-select: none;
+  font: 15px/1.2 var(--font);
 }
 .switch input {
   appearance: none; flex: none; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: #3a3527; cursor: pointer; transition: background .15s;
@@ -22,22 +25,59 @@
 .switch input:checked { background: #8a7038; }
 .switch input:checked::before { transform: translateX(16px); background: #fff3d1; }
 .switch input:focus-visible { outline: 2px solid #f0d391; outline-offset: 3px; }
+.order { box-sizing: border-box; height: 46px; border: 1px solid var(--line); background: var(--panel); }
+.order { flex: 1; display: flex; align-items: center; }
+.order button { flex: none; width: 34px; height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: 18px/1 var(--font); cursor: pointer; }
+.order label { padding-left: 14px; margin-right: 6px; color: var(--muted); font-size: 14px; }
+.order input { flex: 1; min-width: 0; height: 24px; margin: 0; cursor: pointer; }
+.order input:disabled { opacity: .4; cursor: default; }
+.order input:focus-visible, .order button:focus-visible { outline: 2px solid #f0d391; outline-offset: 1px; }
+/* Ширина постоянная, чтобы слайдер не дёргался, пока меняется число */
+.order output { min-width: 76px; padding-right: 14px; color: var(--text); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+.order output:empty { display: none; }
+.order button:hover:enabled { background: #17181d; }
+.order button:disabled { color: #7d745c; cursor: default; }
+/* Полоска по нижнему краю показывает, какая часть очков потрачена */
+.points { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: 136px; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.points b { color: #ffcf4d; font-weight: 600; }
+.points i { position: absolute; left: 0; bottom: 0; height: 2px; background: #ffcf4d; }
 .status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; align-self: flex-start; color: #b9a67a; }
 .chip, .clear { min-height: 32px; padding: 0 10px; border: 1px solid #8a7038; background: #2a2314; color: #fff3d1; font: inherit; font-size: 14px; cursor: pointer; }
 .chip span { margin-left: 8px; color: #b9a67a; }
 .chip:hover { border-color: #f0d391; }
-.clear { border-color: transparent; background: rgba(12, 13, 15, .96); color: #b9a67a; text-decoration: underline; text-underline-offset: 3px; }
-.count { padding: 7px 10px; background: rgba(12, 13, 15, .96); font-size: 14px; }
-.panel { box-sizing: border-box; max-height: min(560px, calc(100dvh - 200px)); overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 16px; border: 1px solid #4b412b; background: rgba(12, 13, 15, .98); color-scheme: dark; }
+.clear { border-color: transparent; background: var(--panel); color: #b9a67a; text-decoration: underline; text-underline-offset: 3px; }
+.count { padding: 7px 10px; background: var(--panel); font-size: 14px; }
+.panel { box-sizing: border-box; max-height: min(560px, calc(100dvh - 240px)); overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px 24px; background: var(--raised); box-shadow: var(--shadow); color-scheme: dark; }
 .hint { margin: 0 0 12px; color: #a9b4cf; font-size: 14px; }
-.group { margin: 0 0 14px; padding: 0; border: 0; }
-.group:last-child { margin: 0; }
-.group legend { padding: 0; margin-bottom: 6px; color: #ecdcb4; font: 600 16px/1.25 "Palatino Linotype", Palatino, Georgia, serif; }
-.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); column-gap: 10px; }
-.option { display: flex; align-items: center; gap: 8px; min-height: 32px; color: #dfe5f3; font-size: 14px; cursor: pointer; }
-.option:hover { color: #f0d391; }
-.option input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #b8964a; cursor: inherit; }
-.option span { color: #8f8871; font-size: 13px; }
-.search:focus-visible, .button:focus-visible, .chip:focus-visible, .clear:focus-visible, .option input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
-@media (pointer: coarse) { .option { min-height: 44px; } .chip, .clear { min-height: 40px; } }
+.search:focus-visible, .button:focus-visible, .chip:focus-visible, .clear:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
+@media (pointer: coarse) { .chip, .clear { min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) { .switch input, .switch input::before { transition: none; } }
+/* На узком экране в строке нет места, а Clear и так виден внизу в My build */
+@media (max-width: 979px) { .wipe, .order { display: none; } .points { flex: 1 0 100%; } }
+/* На широком экране верхний ряд не переносится: сжимается поиск, а в тесноте и поля кнопок */
+@media (min-width: 980px) {
+  .rows { container-type: inline-size; }
+  .row { flex-wrap: nowrap; }
+  .row > * { flex-shrink: 0; white-space: nowrap; }
+  .search { flex: 1 1 100px; min-width: 60px; }
+  @container (max-width: 680px) {
+    .row { gap: 6px; }
+    .search { padding: 0 10px; }
+    .button { padding: 0 10px; font-size: 14px; }
+    .switch { gap: 8px; padding: 0 10px 0 8px; font-size: 14px; }
+    .points { min-width: 0; padding: 0 10px; font-size: 14px; }
+  }
+  @container (max-width: 610px) {
+    .word { display: none; }
+  }
+}
+/* По центру между левым столбцом и итогами; пока экран не очень широкий, итоги стоят внизу и место есть до края */
+@media (min-width: 980px) { .bar { left: 408px; right: 16px; width: auto; max-width: 720px; margin: 0 auto; } .status { align-self: center; justify-content: center; } }
+@media (min-width: 1340px) { .bar { right: 372px; } }
+/* При выборе Keystone фильтр и поиск не действуют, а на их месте стоит подсказка */
+body:has([id="keystone-bar"]) .status { display: none; }
+@media (max-width: 979px) { body:has([id="keystone-bar"]) .points { display: none; } }
+/* Кнопки лежат на фоне страницы, который растворяется к дереву */
+.bar::before { content: ""; position: fixed; z-index: -1; left: 0; right: 0; top: 0; height: 230px; background: linear-gradient(#07090c 35%, rgba(7, 9, 12, .7) 65%, rgba(7, 9, 12, 0)); pointer-events: none; }
+@media (min-width: 980px) { .bar::before { left: 392px; height: 180px; } }
+@media (min-width: 1340px) { .bar::before { right: 356px; } }

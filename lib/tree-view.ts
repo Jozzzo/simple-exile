@@ -1,3 +1,4 @@
+import { ATTRIBUTES, EMPTY, POINT_LIMIT, type Build, type Plan, type Rules } from './build';
 import type { ClusterData, Edge, Rect, SolidKind, SolidNode, TreeData, TreeNode } from './tree-types';
 
 /** Что показать в подсказке и где */
@@ -15,6 +16,7 @@ interface Cluster extends Omit<ClusterData, 'nodes' | 'main' | 'symbols'> {
   /** подпись над узлом, если снизу занято */ labelAbove: boolean;
   /** контур вокруг узлов ветки: основа подложки */ hull: Point[];
   /** узлы, подходящие под поиск и фильтр; null, если ничего не ищем */ hits: Set<TreeNode> | null;
+  /** узлы, взятые в сборку */ taken: Set<TreeNode>;
   /** фильтр не оставил в ветке ни одного узла */ hidden: boolean;
 }
 type Target = SolidNode | Cluster;
@@ -23,6 +25,7 @@ const SPRITE = 2;                 // 1 пиксель графики GGG = 2 е�
 const RING = 3742;                // диаметр центрального круга: медальоны совпадают со стартами классов
 const RING_PX = 1400;
 const MAX_ZOOM = 1;
+const MIN_ZOOM = .5;              // доля от масштаба, при котором дерево видно целиком: чтобы оно помещалось и между панелями
 const CLUSTER_R = 130;            // внешнее кольцо свёрнутой ветки
 const LABEL = 64, LABEL_MIN = 13; // высота подписи: в единицах дерева и не мельче стольких пикселей
 const AREA_PAD = 105;              // поля подложки вокруг узлов развёрнутой ветки
@@ -32,6 +35,15 @@ const RADIUS: Record<SolidKind, number> = { small: 51, notable: 76, keystone: 10
 const DOT: Record<SolidKind, number> = { small: 34, notable: 62, keystone: 105, jewel: 58 };
 const SHEETS = { skills: 'skills', frame: 'frame', mastery: 'mastery-effect-disabled', ring: 'group-background' } as const;
 type Sheet = keyof typeof SHEETS;
+
+const PAGE = '#07090c';            // фон страницы: к нему приглушаем узлы вне сборки и поиска
+
+/** Цвет, приглушённый до фона: light от 0 до 1. Не прозрачность, поэтому линии под узлом не просвечивают */
+function shade(color: string, light: number) {
+  if (light >= 1) return color;
+  const part = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return `rgb(${[1, 3, 5].map(i => Math.round(part(PAGE, i) + (part(color, i) - part(PAGE, i)) * light)).join(' ')})`;
+}
 
 const isSolid = (n: TreeNode): n is SolidNode => n.k in RADIUS;
 
@@ -76,12 +88,14 @@ function arcOf(a: TreeNode, b: TreeNode, cx: number, cy: number) {
 }
 
 /** Рисует дерево на canvas и вешает управление. */
-export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startSimple: boolean, onHover: (hover: Hover | null) => void) {
-  const { nodes, edges, frames, ring } = tree;
+export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules: Rules, startSimple: boolean, onHover: (hover: Hover | null) => void, onPress: (node: number) => void, onAttribute: (node: number, x: number, y: number) => void, onKeystone: (node: number) => void) {
+  const { edges, frames, ring } = tree;
+  const nodes = tree.nodes.map(n => ({ ...n }));   // свои копии: setNodes меняет их на месте
   const ctx = canvas.getContext('2d')!;
   const solid = nodes.filter(isSolid);
   const masteries = nodes.filter(n => n.k === 'mastery');
   const starts = nodes.filter(n => n.k === 'start');
+  const indexOf = new Map(nodes.map((n, i) => [n, i]));
   const links = new Map<TreeNode, Edge[]>();
   for (const e of edges) for (const i of [e[0], e[1]]) {
     const list = links.get(nodes[i]);
@@ -92,7 +106,7 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
   const clusters = tree.clusters.map(({ nodes: ids, main, symbols, ...rest }): Cluster => {
     const inside = new Set(ids);
     const cluster: Cluster = {
-      ...rest, k: 'cluster', main: nodes[main] as SolidNode, open: !startSimple, label: twoLines(rest.title), labelAbove: false, hull: hullOf(ids.map(i => nodes[i])), hits: null, hidden: false,
+      ...rest, k: 'cluster', main: nodes[main] as SolidNode, open: !startSimple, label: twoLines(rest.title), labelAbove: false, hull: hullOf(ids.map(i => nodes[i])), hits: null, taken: new Set(), hidden: false,
       members: ids.map(i => nodes[i]),
       outer: edges.filter(e => inside.has(e[0]) !== inside.has(e[1])),
     };
@@ -136,8 +150,7 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
       const box = labelBox(c, size);
       if (c !== hover && !isFree(c, box, taken, shown)) continue;
       taken.push(box);
-      ctx.globalAlpha = alpha * lightOf(c);
-      ctx.fillStyle = c === hover ? '#f0d391' : '#ecdcb4';
+      ctx.fillStyle = shade(c === hover ? '#f0d391' : '#ecdcb4', lightOf(c));
       c.label.forEach((line, i) => ctx.strokeText(line, c.x, box[1] + i * size));
       c.label.forEach((line, i) => ctx.fillText(line, c.x, box[1] + i * size));
     }
@@ -146,13 +159,47 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
 
   /* ---------- поиск и фильтр ---------- */
   let kept: Set<TreeNode> | null = null;    // фильтр: остальных узлов на дереве нет
+  let build: Build = EMPTY;
+  let plan: Plan | null = null;             // что случится по клику на узел под курсором
+  let path = new Set<TreeNode>();           // узлы этого плана: пока курсор на месте, видны все
   let found: Set<TreeNode> | null = null;   // поиск: остальные узлы приглушены
-  const isHidden = (n: TreeNode) => !!kept && !kept.has(n);
-  const lightOf = (t: SolidNode | Cluster) =>
-    !found || (t.k === 'cluster' ? t.hits?.size : found.has(t)) || t === hover ? 1 : DIM;
+  /** Что выбрано на взятом узле Attribute */
+  const attributeOf = (n: TreeNode) => build.attributes.get(indexOf.get(n)!);
+  /** Узел Attribute после выбора выглядит как Strength, Dexterity или Intelligence */
+  const lookOf = (n: TreeNode) => { const k = attributeOf(n); return k === undefined ? n : tree.attributes[k]; };
+  const isTaken = (n: TreeNode) => build.taken.has(indexOf.get(n)!);
+  const hubs = new Set(tree.hubs.map(i => nodes[i])), home = new Set(tree.home.map(i => nodes[i]));
+  // Своя сборка, узлы характеристик и стартовые сети видны при любом фильтре: иначе не проложить маршрут
+  const isHidden = (n: TreeNode) => !!kept && !kept.has(n) && (!!wanted || (!hubs.has(n) && !home.has(n))) && !isTaken(n);
+  /** Узел стартовой сети, не подошедший под фильтр: кружок в цвет линий, пока на него не наведут */
+  const isMuted = (n: TreeNode) => !!kept && !wanted && home.has(n) && !kept.has(n) && !isTaken(n) && n !== hover && !path.has(n);
+  /** выбор Keystone для подбора: на дереве только они, клик меняет список; null: обычный режим */
+  let wanted: ReadonlySet<number> | null = null;
+  const keystones = solid.filter(n => n.k === 'keystone');
+  const isFolding = () => simple && !wanted;
+  /** прокачка: have уже взяты, next брать следующим, остальное в сборке на потом; null: сборка целиком */
+  let stage: { have: Set<number>; next: number; step: Map<number, number> } | null = null;
+  const LATER = .5;                         // яркость узлов сборки, до которых ещё не дошло
+  /** 2: взят, 1: на очереди, 0: на потом */
+  const turnOf = (n: TreeNode) => { const i = indexOf.get(n)!; return !stage || stage.have.has(i) ? 2 : stage.next === i ? 1 : 0; };
+  const TURN = ['#8a7038', '#fff2cc', '#ffcf4d'];
+  /** У свёрнутой ветки цвет самого раннего её узла в сборке */
+  const turnIn = (c: Cluster) => Math.max(...[...c.taken].map(turnOf));
+  let others = 1;                           // яркость остальных узлов, её выбирает игрок
+  let building = false;                     // идёт подбор: дерево приглушаем сразу, а не когда он закончится
+  /** Остальные есть, только когда что-то выделено: сборка, фильтр или поиск. Иначе всё дерево в полную яркость */
+  const rest = () => kept || found || building || build.taken.size ? others : 1;
+  function lightOf(t: SolidNode | Cluster) {
+    if (t === hover || (t.k === 'cluster' ? t.members.some(n => path.has(n)) : path.has(t))) return 1;
+    const mine = t.k === 'cluster' ? t.taken.size > 0 : isTaken(t);
+    if (found) return (t.k === 'cluster' ? t.hits?.size : found.has(t)) ? 1 : mine ? DIM : Math.min(DIM, others);
+    if (stage && mine && (t.k === 'cluster' ? turnIn(t) : turnOf(t)) === 0) return Math.max(LATER, others);
+    if (mine || (kept && (t.k === 'cluster' ? t.hits?.size : kept.has(t)))) return 1;
+    return rest();
+  }
 
   /** Свёрнутая ветка, внутри которой спрятан узел */
-  const foldedInto = (n: TreeNode) => { const c = owner.get(n); return c && !c.open ? c : undefined; };
+  const foldedInto = (n: TreeNode) => { const c = owner.get(n); return c && !c.open && !wanted ? c : undefined; };
 
   const highway = new Set<TreeNode | Cluster>(tree.roads.map(i => nodes[i]));
   /** линии, которые остаются при фильтре; null: рисуем все */
@@ -165,7 +212,7 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
     type Stop = TreeNode | Cluster;
     const near = new Map<Stop, { to: Stop; edge: Edge }[]>();
     const shown = new Set<Edge>();
-    const isShown = (t: Stop) => t.k === 'cluster' || kept!.has(t);
+    const isShown = (t: Stop) => t.k === 'cluster' || t.k === 'start' || !isHidden(t);
     for (const e of edges) {
       const a = foldedInto(nodes[e[0]]) ?? nodes[e[0]], b = foldedInto(nodes[e[1]]) ?? nodes[e[1]];
       if (a === b || (a.k === 'cluster' && a.hidden) || (b.k === 'cluster' && b.hidden)) continue;
@@ -182,7 +229,7 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
       const way = far.get(from)! + Math.hypot(from.x - to.x, from.y - to.y);
       if (way < (far.get(to) ?? Infinity) - .01) { far.set(to, way); back.set(to, { from, edge }); queue.push(to); }
     }
-    for (const stop of near.keys()) if (isShown(stop) || stop.k === 'start') {
+    for (const stop of near.keys()) if (isShown(stop)) {
       for (let step = back.get(stop); step; step = back.get(step.from)) shown.add(step.edge);
     }
     roads = shown;
@@ -217,6 +264,31 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
     return c;
   }
 
+  /** Картинки, приглушённые до фона точно по контуру. Уровней яркости одновременно не больше трёх, старые заменяем */
+  const shaded = new Map<string, HTMLCanvasElement>();
+  function shadedSheet(key: 'skills' | 'frame', light: number) {
+    const img = sheet[key];
+    if (!(img instanceof HTMLImageElement) || light >= 1) return img;
+    const id = `${key} ${light.toFixed(3)}`, ready = shaded.get(id);
+    if (ready) return ready;
+    let c: HTMLCanvasElement | undefined;
+    if (shaded.size >= 6) {
+      const old = [...shaded.keys()].find(k => k.startsWith(key))!;
+      c = shaded.get(old);
+      shaded.delete(old);
+    }
+    c ??= document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;   // заодно очищает
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.globalAlpha = 1 - light;
+    g.fillStyle = PAGE;
+    g.fillRect(0, 0, c.width, c.height);
+    shaded.set(id, c);
+    return c;
+  }
+
   function draw() {
     if (!frameId) frameId = requestAnimationFrame(paint);
   }
@@ -227,8 +299,8 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
     ctx.drawImage(img, r[0], r[1], r[2], r[3], x - w / 2, y - h / 2, w, h);
   }
 
-  function trace(e: Edge) {
-    if (roads && !roads.has(e)) return;
+  function trace(e: Edge, always = false) {
+    if (roads && !roads.has(e) && !always) return;
     const a = nodes[e[0]], b = nodes[e[1]], foldA = foldedInto(a), foldB = foldedInto(b);
     if (foldA || foldB) {         // связь свёрнутой ветки ведёт прямо к её узлу, внутренние связи скрыты
       if (foldA === foldB) return;
@@ -241,6 +313,16 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
     if (e.length === 2) { ctx.lineTo(b.x, b.y); return; }
     const { cx, cy, radius, from, turn } = arcOf(a, b, e[2], e[3]);
     ctx.arc(cx, cy, radius, from, from + turn, turn < 0);
+  }
+
+  /** Линии сборки: между узлами, которые в ней уже есть или появятся */
+  function drawLinks(ids: ReadonlySet<number>, extra: ReadonlySet<number>, color: string, width: number) {
+    ctx.beginPath();
+    const own = (i: number) => ids.has(i) || extra.has(i);
+    for (const e of edges) if ((ids.has(e[0]) && own(e[1])) || (ids.has(e[1]) && own(e[0]))) trace(e, true);
+    ctx.lineWidth = Math.max(width, width / 9 / view.s);
+    ctx.strokeStyle = color;
+    ctx.stroke();
   }
 
   /** Подложка развёрнутой ветки под курсором: видно её границы, клик по ней сворачивает */
@@ -262,36 +344,84 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
   }
 
   function drawCluster(c: Cluster, near: number) {
-    const s = view.s, main = c === hover ? '#f0d391' : '#a08a58', light = lightOf(c);
+    const s = view.s, main = c === hover ? '#f0d391' : c.taken.size ? TURN[turnIn(c)] : '#a08a58', light = lightOf(c);
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.fillStyle = '#07090c';
-    ctx.strokeStyle = main;
-    ctx.lineWidth = Math.max(7, 1.2 / s);
+    ctx.strokeStyle = shade(main, light);
+    ctx.lineWidth = c.taken.size ? Math.max(14, 2 / s) : Math.max(7, 1.2 / s);
     ctx.beginPath(); ctx.arc(0, 0, CLUSTER_R, 0, 7); ctx.fill();
-    ctx.globalAlpha = light;
     ctx.stroke();
     if (near < 1) {
-      ctx.globalAlpha = (1 - near) * light;
-      ctx.fillStyle = c.main.c ?? '#d8cfb8';
+      ctx.globalAlpha = 1 - near;
+      ctx.fillStyle = shade(c.main.c ?? '#d8cfb8', light);
       ctx.beginPath(); ctx.arc(0, 0, 84, 0, 7); ctx.fill();
     }
     if (near > 0) {
-      ctx.fillStyle = main;
+      ctx.globalAlpha = near;
       c.members.forEach((n, i, all) => {   // бусины на кольце: сколько узлов внутри, яркие подошли под поиск и фильтр
-        ctx.globalAlpha = near * light;
-        if (c.hits?.size) ctx.fillStyle = c.hits.has(n) ? '#ffe2a0' : '#4b412b';
+        const mine = c.taken.has(n) || path.has(n);
+        ctx.fillStyle = shade(mine ? (c.taken.has(n) ? TURN[turnOf(n)] : '#fff2cc')
+          : c.hits?.size ? (c.hits.has(n) ? '#ffe2a0' : '#4b412b') : c.taken.size ? '#6d5f3e' : main, light);
         const a = (i / all.length) * 2 * Math.PI - Math.PI / 2;
-        ctx.beginPath(); ctx.arc(Math.cos(a) * CLUSTER_R, Math.sin(a) * CLUSTER_R, 15, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(Math.cos(a) * CLUSTER_R, Math.sin(a) * CLUSTER_R, mine ? 22 : 15, 0, 7); ctx.fill();
       });
-      ctx.globalAlpha = near * light;
       ctx.save();
       ctx.scale(1.15, 1.15);
-      sprite(sheet.skills, c.main.i, 0, 0);
-      sprite(sheet.frame, frames[c === hover ? 'notableHover' : 'notable'], 0, 0);
+      sprite(shadedSheet('skills', light), c.main.i, 0, 0);
+      sprite(shadedSheet('frame', light), frames[c === hover ? 'notableHover' : 'notable'], 0, 0);
       ctx.restore();
     }
     ctx.restore();
+  }
+
+  /** Радиус Keystone в режиме выбора: издалека не мельче 13 пикселей, чтобы было видно иконку и легко попасть */
+  const keystoneR = () => Math.max(RADIUS.keystone, 13 / view.s);
+
+  function drawKeystones(chosen: ReadonlySet<number>) {
+    const s = view.s, r = keystoneR(), size = Math.max(LABEL, LABEL_MIN / s), placed: Box[] = [];
+    const isChosen = (n: SolidNode) => chosen.has(indexOf.get(n)!);
+    const rank = (n: SolidNode) => n === hover ? 2 : isChosen(n) ? 1 : 0;   // подписям выбранных место в первую очередь
+    const sorted = [...keystones].sort((a, b) => rank(b) - rank(a));
+    ctx.save();
+    for (const n of sorted) {
+      ctx.save();
+      ctx.translate(n.x, n.y);
+      ctx.fillStyle = '#07090c';
+      ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, 7); ctx.fill();
+      ctx.scale(r / RADIUS.keystone, r / RADIUS.keystone);
+      sprite(sheet.skills, n.i, 0, 0);
+      sprite(sheet.frame, frames[n === hover || isChosen(n) ? 'keystoneHover' : 'keystone'], 0, 0);
+      ctx.restore();
+      if (!isChosen(n) && n !== hover) continue;
+      ctx.strokeStyle = isChosen(n) ? '#ffcf4d' : '#f0d391';
+      ctx.lineWidth = (isChosen(n) ? 3 : 1.5) / s;
+      ctx.beginPath(); ctx.arc(n.x, n.y, r + 4 / s, 0, 7); ctx.stroke();
+    }
+    ctx.font = `600 ${size}px "Palatino Linotype", Palatino, Georgia, serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round'; ctx.lineWidth = size * .3; ctx.strokeStyle = '#07090c';
+    for (const n of sorted) {
+      const w = ctx.measureText(n.n ?? '').width / 2, y = n.y + r + 6 / s, box: Box = [n.x - w, y, n.x + w, y + size];
+      const covers = keystones.some(o => o !== n && overlap(box, [o.x - r, o.y - r, o.x + r, o.y + r]));
+      if (n !== hover && (covers || placed.some(b => overlap(box, b)))) continue;
+      placed.push(box);
+      ctx.fillStyle = isChosen(n) ? '#ffcf4d' : n === hover ? '#f0d391' : '#ecdcb4';
+      ctx.strokeText(n.n ?? '', n.x, y);
+      ctx.fillText(n.n ?? '', n.x, y);
+    }
+    ctx.restore();
+  }
+
+  /** Кольцо вокруг узла, который брать следующим, или вокруг свёрнутой ветки с ним. Издалека не мельче 9 пикселей */
+  function drawNext(i: number, near: number) {
+    const n = nodes[i], t = foldedInto(n) ?? n;
+    const own = t.k === 'cluster' ? CLUSTER_R : isSolid(t) ? DOT[t.k] + (RADIUS[t.k] - DOT[t.k]) * near : 0;
+    ctx.strokeStyle = TURN[1];
+    ctx.lineWidth = Math.max(14, 2.5 / view.s);
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, Math.max(own + 34, 9 / view.s), 0, 7);
+    ctx.stroke();
   }
 
   function paint() {
@@ -306,9 +436,9 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
 
     // И над узлами ветки тоже, иначе подложка мигала бы, пока курсор идёт через них
     const active = hover && (hover.k === 'cluster' ? hover : owner.get(hover));
-    if (simple && active?.open) drawArea(active);
-    ctx.globalAlpha = found ? DIM : 1;
-    if (!kept) for (const n of masteries) if (seen(n, 260) && !(simple && foldedInto(n))) sprite(sheet.mastery, n.i, n.x, n.y);
+    if (isFolding() && active?.open) drawArea(active);
+    ctx.globalAlpha = Math.min(found ? DIM : 1, rest());
+    if (!kept) for (const n of masteries) if (seen(n, 260) && !foldedInto(n)) sprite(sheet.mastery, n.i, n.x, n.y);
     ctx.globalAlpha = 1;
     if (sheet.ring) ctx.drawImage(sheet.ring, -RING / 2, -RING / 2, RING, RING);
 
@@ -316,49 +446,82 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
     for (const e of edges) if (seen(nodes[e[0]], 1700) || seen(nodes[e[1]], 1700)) trace(e);
     ctx.lineWidth = Math.max(12, .8 / s);
     ctx.strokeStyle = '#544a35';
-    ctx.globalAlpha = kept ? .4 : found ? .6 : 1;   // линии остаются, чтобы было видно место на дереве
+    ctx.globalAlpha = Math.min(kept ? .4 : found ? .6 : 1, rest());   // линии остаются, чтобы было видно место на дереве
     ctx.stroke();
     ctx.globalAlpha = 1;
 
     if (hover) {
       ctx.beginPath();
-      if (hover.k !== 'cluster') links.get(hover)?.forEach(trace);
-      else if (!hover.open) hover.outer.forEach(trace);
+      if (hover.k !== 'cluster') links.get(hover)?.forEach(e => trace(e));
+      else if (!hover.open) hover.outer.forEach(e => trace(e));
       ctx.lineWidth = Math.max(14, 1.6 / s);
       ctx.strokeStyle = '#d9b466';
       ctx.stroke();
     }
 
+    const root = build.start === null ? [] : [build.start];
+    if (stage) {
+      drawLinks(build.taken, new Set(root), '#5f5030', 24);
+      drawLinks(new Set([stage.next]), new Set([...root, ...stage.have]), TURN[1], 18);
+      drawLinks(stage.have, new Set(root), TURN[2], 24);
+    } else if (build.taken.size) drawLinks(build.taken, new Set(root), TURN[2], 24);
+    if (plan && !(plan.kind === 'drop' && hover && hubs.has(hover as SolidNode))) drawLinks(new Set(plan.nodes), new Set([...build.taken, plan.start]), plan.kind === 'add' ? '#fff2cc' : '#e0654a', plan.kind === 'add' ? 18 : 26);   // взятый Attribute клик не снимает, а открывает меню
+
+    if (kept) {
+      for (const n of solid) if (isMuted(n) && seen(n, 120)) {
+        ctx.fillStyle = shade('#544a35', Math.min(.4, lightOf(n)));   // как линии при фильтре
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, DOT[n.k], 0, 7);
+        ctx.fill();
+      }
+    }
     if (near < 1) {
-      for (const n of solid) if (seen(n, 120) && !foldedInto(n) && !isHidden(n)) {
-        ctx.globalAlpha = (1 - near) * lightOf(n);
-        ctx.fillStyle = n.c ?? '#d8cfb8';
+      ctx.globalAlpha = 1 - near;
+      for (const n of solid) if (seen(n, 120) && !foldedInto(n) && (!isHidden(n) || path.has(n)) && !isMuted(n)) {
+        ctx.fillStyle = shade(lookOf(n).c ?? '#d8cfb8', lightOf(n));
         ctx.beginPath();
         ctx.arc(n.x, n.y, DOT[n.k], 0, 7);
         ctx.fill();
       }
     }
     if (near > 0) {
-      for (const n of solid) if (seen(n, 120) && !foldedInto(n) && !isHidden(n)) {
-        ctx.globalAlpha = near * lightOf(n);
-        sprite(sheet.skills, n.i, n.x, n.y);
-        sprite(sheet.frame, frames[n === hover ? `${n.k}Hover` as const : n.k], n.x, n.y);
-      }
       ctx.globalAlpha = near;
-      ctx.fillStyle = '#b9a67a';
+      for (const n of solid) if (seen(n, 120) && !foldedInto(n) && (!isHidden(n) || path.has(n)) && !isMuted(n)) {
+        const light = lightOf(n);
+        sprite(shadedSheet('skills', light), lookOf(n).i, n.x, n.y);
+        sprite(shadedSheet('frame', light), frames[n === hover || isTaken(n) ? `${n.k}Hover` as const : n.k], n.x, n.y);
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '600 108px "Palatino Linotype", Palatino, Georgia, serif';
-      for (const n of starts) (n.n ?? '').split(' / ').forEach((name, i, all) =>
-        ctx.fillText(name, n.x * .7, n.y * .76 + (i - (all.length - 1) / 2) * 130));
+      for (const n of starts) {
+        ctx.fillStyle = indexOf.get(n) === build.start ? '#ffcf4d' : '#b9a67a';
+        (n.n ?? '').split(' / ').forEach((name, i, all) => ctx.fillText(name, n.x * .7, n.y * .76 + (i - (all.length - 1) / 2) * 130));
+      }
     }
+    // Кольца вокруг взятых узлов и старта, чтобы сборка читалась на любом масштабе
     ctx.globalAlpha = 1;
-    if (simple) {
-      const folded = clusters.filter(c => !c.open && !c.hidden && seen(c, 600));
+    ctx.lineWidth = Math.max(12, 1.6 / s);
+    for (const turn of stage ? [0, 1, 2] : [2]) {
+      ctx.strokeStyle = TURN[turn];
+      ctx.beginPath();
+      for (const i of [...root, ...build.taken]) {
+        const n = nodes[i];
+        if (!seen(n, 260) || foldedInto(n) || (isSolid(n) ? turnOf(n) : 2) !== turn) continue;
+        const r = isSolid(n) ? DOT[n.k] + (RADIUS[n.k] - DOT[n.k]) * near + 6 : 190;
+        ctx.moveTo(n.x + r, n.y);
+        ctx.arc(n.x, n.y, r, 0, 7);
+      }
+      ctx.stroke();
+    }
+    if (isFolding()) {
+      const folded = clusters.filter(c => !c.open && (!c.hidden || c.members.some(n => path.has(n))) && seen(c, 600));
       for (const c of folded) drawCluster(c, near);
       if (near > 0) drawLabels(folded, near);
     }
-    if (hover && hover.k !== 'cluster' && near < 1) {
+    if (stage && !wanted) drawNext(stage.next, near);
+    if (wanted) drawKeystones(wanted);
+    else if (hover && hover.k !== 'cluster' && near < 1) {
       ctx.beginPath();
       ctx.arc(hover.x, hover.y, DOT[hover.k] + 3 / s, 0, 7);
       ctx.lineWidth = 1.5 / s;
@@ -371,13 +534,13 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
   const limit = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
   function clamp() {
-    view.s = limit(view.s, fit * .8, MAX_ZOOM);
+    view.s = limit(view.s, fit * MIN_ZOOM, MAX_ZOOM);
     view.x = limit(view.x, -extent, extent);
     view.y = limit(view.y, -extent, extent);
   }
   function zoom(px: number, py: number, k: number) {   // точка под курсором остаётся на месте
     const wx = view.x + (px - W / 2) / view.s, wy = view.y + (py - H / 2) / view.s;
-    view.s = limit(view.s * k, fit * .8, MAX_ZOOM);
+    view.s = limit(view.s * k, fit * MIN_ZOOM, MAX_ZOOM);
     view.x = wx - (px - W / 2) / view.s;
     view.y = wy - (py - H / 2) / view.s;
     clamp();
@@ -396,20 +559,44 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
   }
 
   /* ---------- наведение ---------- */
-  function point(target: Target | null, x = 0, y = 0) {
-    if (target !== hover) {
+  let last = { x: 0, y: 0 };
+  /** Когда брать узел, если сборка показана по шагам */
+  function stepOf(i: number) {
+    const step = stage?.step.get(i);
+    return step && !stage!.have.has(i) ? [`Take it with point ${step}`] : [];
+  }
+  /** Цена узла словами */
+  function priceOf(p: Plan, target: SolidNode) {
+    const points = (n: number) => `${n} point${n === 1 ? '' : 's'}`, n = p.nodes.length;
+    if (hubs.has(target) && p.kind !== 'blocked') return p.kind === 'drop' ? 'Click to change or remove' : `Click to choose an attribute, ${points(n)}`;
+    if (p.kind === 'drop') return `Click to remove, ${points(n)} back`;
+    if (p.kind === 'blocked') return `Needs ${points(n)}, you have ${POINT_LIMIT - build.taken.size} left`;
+    return build.start === null ? `Click to start as ${nodes[p.start].n}, ${points(n)}` : `Click to take, ${points(n)}`;
+  }
+  function point(target: Target | null, x = 0, y = 0, fresh = false) {
+    last = { x, y };
+    if (target !== hover || fresh) {
       hover = target;
+      plan = target && target.k !== 'cluster' && !wanted ? rules.plan(build, indexOf.get(target)!) : null;
+      path = new Set(plan?.nodes.map(i => nodes[i]));
       draw();
       if (!fingers.size) canvas.dataset.cursor = !target ? '' : target.k === 'cluster' ? 'act' : 'over';
       if (!target) onHover(null);
     }
     if (!target) return;
-    if (target.k !== 'cluster') onHover({ title: target.n ?? '', lines: target.s ?? [], x, y });
+    const own = target.k === 'cluster' ? undefined : attributeOf(target);
+    if (target.k !== 'cluster') onHover({ title: own === undefined ? target.n ?? '' : ATTRIBUTES[own], lines: [...own === undefined ? target.s ?? [] : [`+5 to [${ATTRIBUTES[own]}]`], ...wanted ? [] : stepOf(indexOf.get(target)!)], action: wanted ? (wanted.has(indexOf.get(target)!) ? 'Click to remove from the list' : 'Click to add to the list') : plan ? priceOf(plan, target) : undefined, x, y });
     else if (target.open) onHover({ title: target.title, lines: [], action: 'Click to collapse', x, y });
-    else onHover({ title: target.title, lines: target.hits ? [target.hint, `${target.hits.size} of ${target.members.length} nodes match`] : [target.hint], total: { caption: `All ${target.members.length} nodes together:`, lines: target.total }, action: 'Click to expand', x, y });
+    else onHover({ title: target.title, lines: [target.hint, ...target.hits ? [`${target.hits.size} of ${target.members.length} nodes match`] : [], ...target.taken.size ? [`${target.taken.size} of ${target.members.length} nodes taken`] : []], total: { caption: `All ${target.members.length} nodes together:`, lines: target.total }, action: 'Click to expand', x, y });
   }
-  function press(target: Target | null, x: number, y: number) {
-    if (target?.k !== 'cluster') { point(target, x, y); return; }
+  function press(target: Target | null, x: number, y: number, touch: boolean) {
+    if (target?.k !== 'cluster') {
+      const known = target === hover;        // на телефоне первое касание показывает узел и цену, второе берёт
+      point(target, x, y);
+      if (target && !wanted && hubs.has(target) && plan && plan.kind !== 'blocked') { onAttribute(indexOf.get(target)!, x, y); return; }   // цена видна в меню
+      if (target && (known || !touch)) { if (wanted) onKeystone(indexOf.get(target)!); else onPress(indexOf.get(target)!); }
+      return;
+    }
     point(null);
     target.open = !target.open;
     layRoads();
@@ -422,6 +609,10 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
   }
   function pick(px: number, py: number, slack: number): Target | null {
     const x = view.x + (px - W / 2) / view.s, y = view.y + (py - H / 2) / view.s;
+    if (wanted) {
+      const far = (n: SolidNode) => Math.hypot(n.x - x, n.y - y), nearest = keystones.reduce((a, b) => far(b) < far(a) ? b : a);
+      return far(nearest) < Math.max(keystoneR() + 4 / view.s, slack / view.s) ? nearest : null;
+    }
     let fold: Cluster | null = null, dist = Math.max(CLUSTER_R + 20, slack / view.s);
     if (simple) for (const c of clusters) if (!c.open && !c.hidden) {
       const d = Math.hypot(c.x - x, c.y - y);
@@ -482,7 +673,7 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
   function release(e: PointerEvent) {
     if (!fingers.delete(e.pointerId) || fingers.size) return;
     canvas.dataset.cursor = '';
-    if (e.type === 'pointerup' && moved < 4) press(pick(e.clientX, e.clientY, e.pointerType === 'touch' ? 14 : 5), e.clientX, e.clientY);
+    if (e.type === 'pointerup' && moved < 4) press(pick(e.clientX, e.clientY, e.pointerType === 'touch' ? 14 : 5), e.clientX, e.clientY, e.pointerType === 'touch');
   }
   canvas.addEventListener('pointerup', release, { signal });
   canvas.addEventListener('pointercancel', release, { signal });
@@ -524,9 +715,59 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, startS
       found = pickNodes(find);
       for (const c of clusters) {
         c.hidden = c.members.every(isHidden);
-        c.hits = kept || found ? new Set(c.members.filter(n => !isHidden(n) && (!found || found.has(n)))) : null;
+        c.hits = kept || found ? new Set(c.members.filter(n => (!kept || kept.has(n)) && (!found || found.has(n)))) : null;
       }
       layRoads();
+      point(null);
+      draw();
+    },
+    /** У класса часть узлов своя: меняются название, эффекты и иконка, а место и вид те же */
+    setNodes(next: TreeNode[]) {
+      next.forEach((n, i) => Object.assign(nodes[i], n));
+      point(hover, last.x, last.y, true);
+      draw();
+    },
+    setBuild(next: Build) {
+      build = next;
+      for (const c of clusters) {
+        c.taken = new Set(c.members.filter(isTaken));
+        c.hidden = c.members.every(isHidden);
+      }
+      layRoads();
+      point(hover, last.x, last.y, true);     // цена под курсором изменилась
+      draw();
+    },
+    /** Показать прокачку: order порядок узлов сборки, now сколько уже взято; null: сборка целиком */
+    setStage(order: number[], now: number | null) {
+      stage = now === null ? null : { have: new Set(order.slice(0, now)), next: order[now], step: new Map(order.map((i, k) => [i, k + 1])) };
+      point(hover, last.x, last.y, true);
+      draw();
+    },
+    /** Режим выбора Keystone: chosen уже в списке, null выключает режим */
+    setKeystones(chosen: ReadonlySet<number> | null) {
+      const same = !!chosen === !!wanted;
+      wanted = chosen;
+      if (same) point(hover, last.x, last.y, true); else { layRoads(); point(null); }
+      draw();
+    },
+    /** Яркость узлов вне сборки, фильтра и поиска, от 0 до 1 */
+    setOthers(light: number) {
+      others = light;
+      draw();
+    },
+    setBuilding(on: boolean) {
+      building = on;
+      draw();
+    },
+    /** Показать сборку целиком в свободной части экрана */
+    frame({ start, taken }: Build, area: { left: number; right: number; top: number; bottom: number }) {
+      const all = [...taken, ...start === null ? [] : [start]].map(i => nodes[i]);
+      if (!all.length) return;
+      const xs = all.map(n => n.x), ys = all.map(n => n.y), left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+      view.s = Math.max(fit * MIN_ZOOM, Math.min((area.right - area.left) / (right - left + 600), (area.bottom - area.top) / (bottom - top + 600), READABLE));
+      view.x = (left + right) / 2 - ((area.left + area.right) / 2 - W / 2) / view.s;
+      view.y = (top + bottom) / 2 - ((area.top + area.bottom) / 2 - H / 2) / view.s;
+      clamp();
       point(null);
       draw();
     },

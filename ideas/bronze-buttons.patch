@@ -1,0 +1,298 @@
+diff --git a/components/BuildPanel.module.css b/components/BuildPanel.module.css
+index fbab5de..d47ea2b 100644
+--- a/components/BuildPanel.module.css
++++ b/components/BuildPanel.module.css
+@@ -4,19 +4,15 @@
+ }
+ /* Только на узком экране: на широком всё это стоит над деревом и в форме */
+ @media (min-width: 980px) { .panel { display: none; } }
+-.row { display: flex; align-items: center; gap: 8px; }
++.row { display: flex; align-items: center; gap: 12px; }
+ .title { flex: 1; min-width: 0; margin: 0; color: var(--gold-text); font: 600 22px/1.15 var(--serif); }
+ .title small { display: block; margin-top: 3px; color: #b9a67a; font: 13px/1.2 var(--font); }
+-.select { flex: 1; min-width: 0; }
+-.select, .button { box-sizing: border-box; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+-.select:hover, .button:hover:enabled { border-color: #a08a58; }
+-.button:disabled { color: #7d745c; cursor: default; }
+-.select:focus-visible, .button:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
++.button { composes: bronze from './skin.module.css'; box-sizing: border-box; height: 40px; padding: 0 12px; }
+ .note { margin: 8px 0 0; color: #a39a80; font-size: 13px; }
+ .stage { margin-top: 12px; }
+ .stage label { display: flex; justify-content: space-between; color: #b9a67a; font-size: 14px; }
+ .stage output { color: #ffcf4d; }
+-.steps { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
++.steps { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+ .steps input { flex: 1; min-width: 0; height: 32px; margin: 0; cursor: pointer; }
+ .steps input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
+ .steps .button { flex: none; width: 32px; height: 32px; padding: 0; font-size: 18px; }
+@@ -29,6 +25,6 @@
+ .others input { display: block; width: 100%; height: 28px; margin: 0; cursor: pointer; }
+ .others input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
+ .report { margin: 12px 0 0; padding: 0; list-style: none; color: #dfe5f3; font-size: 14px; line-height: 1.5; }
+-.number { box-sizing: border-box; width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 0; background: none; color: #ecdcb4; font: inherit; }
++.number { composes: well from './skin.module.css'; box-sizing: border-box; width: 100%; height: 40px; padding: 0 10px; font: inherit; }
+ .number::placeholder { color: #8f8871; }
+-@media (pointer: coarse) { .select, .button, .number, .others input { height: 44px; } .steps .button { width: 44px; height: 44px; } }
++@media (pointer: coarse) { .button, .number, .others input { height: 44px; } .steps .button { width: 44px; height: 44px; } }
+diff --git a/components/Planner.module.css b/components/Planner.module.css
+index dec3a05..32c7b6f 100644
+--- a/components/Planner.module.css
++++ b/components/Planner.module.css
+@@ -5,13 +5,10 @@
+ .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+ .head h2 { margin: 0; color: var(--gold-text); font: 600 30px/1.15 var(--serif); }
+ .close { width: 44px; height: 44px; margin: -6px -14px -6px 0; border: 0; background: none; color: var(--muted); font: 24px/1 var(--font); cursor: pointer; }
+-.reset { min-height: 36px; margin-left: auto; padding: 0 14px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; cursor: pointer; }
+-.reset:hover:enabled { border-color: #f0d391; }
+-.reset:disabled { color: #7d745c; cursor: default; }
++.reset { composes: bronze from './skin.module.css'; min-height: 36px; margin-left: auto; padding: 0 14px; }
+ .reset + .close { margin-left: 8px; }
+ .close:hover { color: #fff3d1; }
+-.opener { box-sizing: border-box; min-height: 46px; padding: 0 16px; border: 1px solid #8a7038; background: #2a2314; color: #fff3d1; font: 15px/1.2 var(--font); cursor: pointer; }
+-.opener:hover { border-color: #f0d391; }
++.opener { composes: bronze from './skin.module.css'; box-sizing: border-box; min-height: 46px; padding: 0 16px; }
+ 
+ .field { min-width: 0; margin-bottom: 20px; }
+ .caption { display: flex; align-items: center; gap: 8px; min-height: 20px; margin-bottom: 6px; color: var(--muted); font-size: 14px; }
+@@ -39,19 +36,15 @@ select.line option { background: var(--raised); }
+ .sides b { font-weight: 400; }
+ .sides output { margin: 0 8px; }
+ .balance { display: block; width: 100%; height: 28px; margin: 0; cursor: pointer; }
+-.choose { box-sizing: border-box; width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+-.choose:hover:enabled { border-color: #f0d391; }
+-.choose[aria-pressed="true"], .choose[aria-expanded="true"] { border-color: var(--gold-text); background: #1d1a12; color: #fff3d1; }
++.choose { composes: bronze from './skin.module.css'; box-sizing: border-box; width: 100%; min-height: 42px; padding: 0 12px; }
+ .added { margin: 8px 0 0; color: var(--muted); font-size: 14px; font-style: italic; }
+ 
+-.main { box-sizing: border-box; width: 100%; min-height: 46px; padding: 0 10px; border: 0; background: #ffcf4d; color: #1a1509; font: inherit; font-weight: 600; cursor: pointer; }
++.main { composes: ember from './skin.module.css'; box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 10px; }
+ .foot { position: sticky; bottom: 0; padding: 12px 0 16px; background: var(--panel); box-shadow: 0 -10px 12px var(--panel); }
+ .advice { margin: 10px 0 0; padding: 10px 14px; background: #3d2c0f; color: #ffe3a1; font-size: 14px; }
+ .advice p { margin: 0; }
+ .result { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+ .advice p + p { margin-top: 8px; }
+-.main:hover:enabled { background: #ffdc7d; }
+-.main:disabled { background: #1c1b19; color: #a39a80; font-weight: 400; cursor: default; }
+ .bar { position: fixed; left: 408px; right: 372px; top: 124px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: fit-content; margin: 0 auto; padding: 8px 8px 8px 16px; background: var(--raised); box-shadow: var(--shadow); color: var(--text); font: 15px/1.3 var(--font); }
+ .bar p { flex: 1; margin: 0; }
+ .bar b { color: #fff3d1; font-weight: 600; }
+@@ -69,7 +62,7 @@ select.line option { background: var(--raised); }
+ .list > p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+ .clear { padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+ 
+-.opener:focus-visible, .close:focus-visible, .reset:focus-visible, .main:focus-visible, .choose:focus-visible, .clear:focus-visible, .line:focus-visible, .balance:focus-visible, .check input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
++.close:focus-visible, .clear:focus-visible, .line:focus-visible, .balance:focus-visible, .check input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
+ 
+ /* На широком экране форма открыта всегда. Не хватает высоты, прокручивается она, а её кнопка на виду */
+ @media (min-width: 980px) {
+diff --git a/components/Toolbar.module.css b/components/Toolbar.module.css
+index c5c1469..bf31654 100644
+--- a/components/Toolbar.module.css
++++ b/components/Toolbar.module.css
+@@ -4,16 +4,15 @@
+ .rows { display: flex; flex-direction: column; gap: 8px; }
+ .row { display: flex; gap: 8px; flex-wrap: wrap; }
+ .search {
+-  flex: 1 1 220px; min-width: 0; box-sizing: border-box; height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 0;
+-  background: var(--panel); color: #ecdcb4; font: inherit; color-scheme: dark;
++  composes: well from './skin.module.css';
++  flex: 1 1 220px; min-width: 0; box-sizing: border-box; height: 46px; padding: 0 14px; font: inherit; color-scheme: dark;
+ }
+ .search::placeholder { color: #a39a80; }
+-.button { min-height: 46px; padding: 0 16px; border: 1px solid var(--line); background: var(--panel); color: #ecdcb4; font: inherit; cursor: pointer; }
+-.button:disabled { color: #7d745c; cursor: default; }
+-.button:hover:enabled, .button[aria-expanded="true"] { border-color: #a08a58; }
++.button { composes: bronze from './skin.module.css'; min-height: 46px; padding: 0 16px; }
+ .switch {
++  composes: well from './skin.module.css';
+   display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px 0 12px;
+-  background: var(--panel); border: 1px solid var(--line); color: #ecdcb4; cursor: pointer; user-select: none;
++  cursor: pointer; user-select: none;
+   font: 15px/1.2 var(--font);
+ }
+ .switch input {
+@@ -25,8 +24,7 @@
+ .switch input:checked { background: #8a7038; }
+ .switch input:checked::before { transform: translateX(16px); background: #fff3d1; }
+ .switch input:focus-visible { outline: 2px solid #f0d391; outline-offset: 3px; }
+-.order { box-sizing: border-box; height: 46px; border: 1px solid var(--line); background: var(--panel); }
+-.order { flex: 1; display: flex; align-items: center; }
++.order { composes: well from './skin.module.css'; box-sizing: border-box; height: 46px; flex: 1; display: flex; align-items: center; }
+ .order button { flex: none; width: 34px; height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: 18px/1 var(--font); cursor: pointer; }
+ .order label { padding-left: 14px; margin-right: 6px; color: var(--muted); font-size: 14px; }
+ .order input { flex: 1; min-width: 0; height: 24px; margin: 0; cursor: pointer; }
+@@ -38,7 +36,7 @@
+ .order button:hover:enabled { background: #17181d; }
+ .order button:disabled { color: #7d745c; cursor: default; }
+ /* Полоска по нижнему краю показывает, какая часть очков потрачена */
+-.points { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: 136px; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
++.points { composes: well from './skin.module.css'; position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: 136px; min-height: 46px; padding: 0 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+ .points b { color: #ffcf4d; font-weight: 600; }
+ .points i { position: absolute; left: 0; bottom: 0; height: 2px; background: #ffcf4d; }
+ .status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; align-self: flex-start; color: #b9a67a; }
+@@ -49,7 +47,7 @@
+ .count { padding: 7px 10px; background: var(--panel); font-size: 14px; }
+ .panel { box-sizing: border-box; max-height: min(560px, calc(100dvh - 240px)); overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px 24px; background: var(--raised); box-shadow: var(--shadow); color-scheme: dark; }
+ .hint { margin: 0 0 12px; color: #a9b4cf; font-size: 14px; }
+-.search:focus-visible, .button:focus-visible, .chip:focus-visible, .clear:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
++.search:focus-visible, .chip:focus-visible, .clear:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
+ @media (pointer: coarse) { .chip, .clear { min-height: 40px; } }
+ @media (prefers-reduced-motion: reduce) { .switch input, .switch input::before { transition: none; } }
+ /* На узком экране в строке нет места, а Clear и так виден внизу в My build */
+@@ -59,16 +57,21 @@
+   .rows { container-type: inline-size; }
+   .row { flex-wrap: nowrap; }
+   .row > * { flex-shrink: 0; white-space: nowrap; }
+-  .search { flex: 1 1 100px; min-width: 60px; }
++  .row { gap: 12px; }
++  .search { flex: 1 1 100px; min-width: 68px; }
+   @container (max-width: 680px) {
+-    .row { gap: 6px; }
++    .row { gap: 10px; }
+     .search { padding: 0 10px; }
+-    .button { padding: 0 10px; font-size: 14px; }
++    .button { padding: 0 11px; font-size: 14px; }
+     .switch { gap: 8px; padding: 0 10px 0 8px; font-size: 14px; }
+     .points { min-width: 0; padding: 0 10px; font-size: 14px; }
+   }
+-  @container (max-width: 610px) {
++  @container (max-width: 640px) {
+     .word { display: none; }
++    .row { gap: 9px; }
++    .button { padding: 0 8px; }
++    .switch { gap: 6px; padding: 0 8px 0 7px; }
++    .points { padding: 0 8px; }
+   }
+ }
+ /* По центру между левым столбцом и итогами; пока экран не очень широкий, итоги стоят внизу и место есть до края */
+diff --git a/components/skin.module.css b/components/skin.module.css
+new file mode 100644
+index 0000000..3c87e33
+--- /dev/null
++++ b/components/skin.module.css
+@@ -0,0 +1,41 @@
++/* Общий вид кнопок и полей, как в Conquerors of Wraeclast. Подключается через composes.
++   Кнопка: бронзовый градиент с бликом, двойной кант и филигрань по углам (public/ui) */
++.bronze {
++  --metal: linear-gradient(180deg, #15120d 0%, #3b3524 8%, #47402b 16%, #0e0c09 19%, #1a1812 56%, #40351f 78%, #776433 86%, #4f4323 88%, #221e11 100%);
++  --gloss: linear-gradient(to top, transparent 50%, #ffffff1f 50%, transparent 100%);
++  --rim: #5e5035;
++  position: relative; border: 1px solid #8f7d54; border-radius: 2px; background: var(--gloss), var(--metal);
++  box-shadow: inset 0 0 0 2px #0c0a06, inset 0 0 0 3px var(--rim), inset 0 0 10px #000a, 0 2px 8px #000c;
++  color: #f0ad66; font: 600 15px/1.2 var(--serif); text-shadow: 0 0 8px #d9772a66, 0 1px 1px #000; white-space: nowrap; cursor: pointer;
++}
++.bronze::before {
++  --o: 14px;
++  content: ""; position: absolute; inset: -3px -4px; pointer-events: none;
++  background:
++    url("/ui/corner-tl.svg") left top / var(--o) var(--o) no-repeat, url("/ui/corner-tr.svg") right top / var(--o) var(--o) no-repeat,
++    url("/ui/corner-bl.svg") left bottom / var(--o) var(--o) no-repeat, url("/ui/corner-br.svg") right bottom / var(--o) var(--o) no-repeat;
++}
++.bronze:hover:enabled, .bronze[aria-expanded="true"], .bronze[aria-pressed="true"] { --rim: #a58c55; background: var(--gloss), linear-gradient(#ffffff14, #ffffff14), var(--metal); color: #ffd3a0; }
++.bronze:disabled { color: #a99675; text-shadow: 0 1px 1px #000; filter: saturate(.4) brightness(.8); cursor: default; }
++.bronze:focus-visible { outline: 2px solid #f0d391; outline-offset: 5px; }
++
++/* Главная кнопка: огненный оттенок, филигрань крупнее и скобки по бокам */
++.ember { composes: bronze; font-size: 17px; }
++.ember::before {
++  --o: 20px;
++  inset: -3px -5px;
++  background:
++    url("/ui/corner-tl.svg") left top / var(--o) var(--o) no-repeat, url("/ui/corner-tr.svg") right top / var(--o) var(--o) no-repeat,
++    url("/ui/corner-bl.svg") left bottom / var(--o) var(--o) no-repeat, url("/ui/corner-br.svg") right bottom / var(--o) var(--o) no-repeat,
++    url("/ui/side-l.svg") left center / 8px 18px no-repeat, url("/ui/side-r.svg") right center / 8px 18px no-repeat;
++}
++.ember:enabled {
++  --metal: linear-gradient(180deg, #3e2a13 0%, #855b27 8%, #94652b 16%, #2e1f0e 19%, #462e17 56%, #906025 78%, #c07f2d 86%, #986727 88%, #523917 100%);
++  --rim: #99692f;
++  border-color: #bc8440; color: #ffe9c8;
++  box-shadow: inset 0 0 0 2px #0c0a06, inset 0 0 0 3px var(--rim), inset 0 0 14px #000a, 0 2px 8px #000c, 0 0 16px #e08a2a40;
++}
++.ember:hover:enabled { color: #fff; }
++
++/* Поле: утоплено в страницу, чтобы не путалось с кнопками */
++.well { border: 1px solid #4a3e2a; border-radius: 2px; background: linear-gradient(180deg, #0a0806, #14110d); box-shadow: inset 0 2px 6px #000d, 0 0 0 2px #0b0705; color: var(--text); }
+diff --git a/public/ui/corner-bl.svg b/public/ui/corner-bl.svg
+new file mode 100644
+index 0000000..22e22f1
+--- /dev/null
++++ b/public/ui/corner-bl.svg
+@@ -0,0 +1,7 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28">
++<defs><linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
++<stop offset="0" stop-color="#e9d6a3"/><stop offset=".5" stop-color="#a98f5a"/><stop offset="1" stop-color="#6f5c37"/></linearGradient></defs>
++<g transform="translate(0 28) scale(1 -1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
++<g stroke="#0b0905" stroke-width="2.6" opacity=".85"><path d="M1.5 26 V9 Q1.5 5 4 3.5 Q5.5 2.5 6.5 1.5 H26"/><path d="M1.5 18 C4.5 17 6 14.5 6 11.5 C6 8.8 4.3 7.8 3.2 9 C2.4 10 3.2 11.4 4.4 11"/><path d="M18 1.5 C17 4.5 14.5 6 11.5 6 C8.8 6 7.8 4.3 9 3.2 C10 2.4 11.4 3.2 11 4.4"/><path d="M6.5 6.5 Q9.5 8 10 10 Q8 9.5 6.5 6.5 Z"/></g>
++<g stroke="url(#m)" stroke-width="1.1"><path d="M1.5 26 V9 Q1.5 5 4 3.5 Q5.5 2.5 6.5 1.5 H26"/><path d="M1.5 18 C4.5 17 6 14.5 6 11.5 C6 8.8 4.3 7.8 3.2 9 C2.4 10 3.2 11.4 4.4 11"/><path d="M18 1.5 C17 4.5 14.5 6 11.5 6 C8.8 6 7.8 4.3 9 3.2 C10 2.4 11.4 3.2 11 4.4"/><path d="M6.5 6.5 Q9.5 8 10 10 Q8 9.5 6.5 6.5 Z"/></g>
++</g></svg>
+\ No newline at end of file
+diff --git a/public/ui/corner-br.svg b/public/ui/corner-br.svg
+new file mode 100644
+index 0000000..3fc2fdd
+--- /dev/null
++++ b/public/ui/corner-br.svg
+@@ -0,0 +1,7 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28">
++<defs><linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
++<stop offset="0" stop-color="#e9d6a3"/><stop offset=".5" stop-color="#a98f5a"/><stop offset="1" stop-color="#6f5c37"/></linearGradient></defs>
++<g transform="translate(28 28) scale(-1 -1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
++<g stroke="#0b0905" stroke-width="2.6" opacity=".85"><path d="M1.5 26 V9 Q1.5 5 4 3.5 Q5.5 2.5 6.5 1.5 H26"/><path d="M1.5 18 C4.5 17 6 14.5 6 11.5 C6 8.8 4.3 7.8 3.2 9 C2.4 10 3.2 11.4 4.4 11"/><path d="M18 1.5 C17 4.5 14.5 6 11.5 6 C8.8 6 7.8 4.3 9 3.2 C10 2.4 11.4 3.2 11 4.4"/><path d="M6.5 6.5 Q9.5 8 10 10 Q8 9.5 6.5 6.5 Z"/></g>
++<g stroke="url(#m)" stroke-width="1.1"><path d="M1.5 26 V9 Q1.5 5 4 3.5 Q5.5 2.5 6.5 1.5 H26"/><path d="M1.5 18 C4.5 17 6 14.5 6 11.5 C6 8.8 4.3 7.8 3.2 9 C2.4 10 3.2 11.4 4.4 11"/><path d="M18 1.5 C17 4.5 14.5 6 11.5 6 C8.8 6 7.8 4.3 9 3.2 C10 2.4 11.4 3.2 11 4.4"/><path d="M6.5 6.5 Q9.5 8 10 10 Q8 9.5 6.5 6.5 Z"/></g>
++</g></svg>
+\ No newline at end of file
+diff --git a/public/ui/corner-tl.svg b/public/ui/corner-tl.svg
+new file mode 100644
+index 0000000..6d21e64
+--- /dev/null
++++ b/public/ui/corner-tl.svg
+@@ -0,0 +1,7 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28">
++<defs><linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
++<stop offset="0" stop-color="#e9d6a3"/><stop offset=".5" stop-color="#a98f5a"/><stop offset="1" stop-color="#6f5c37"/></linearGradient></defs>
++<g transform="" fill="none" stroke-linecap="round" stroke-linejoin="round">
++<g stroke="#0b0905" stroke-width="2.6" opacity=".85"><path d="M1.5 26 V9 Q1.5 5 4 3.5 Q5.5 2.5 6.5 1.5 H26"/><path d="M1.5 18 C4.5 17 6 14.5 6 11.5 C6 8.8 4.3 7.8 3.2 9 C2.4 10 3.2 11.4 4.4 11"/><path d="M18 1.5 C17 4.5 14.5 6 11.5 6 C8.8 6 7.8 4.3 9 3.2 C10 2.4 11.4 3.2 11 4.4"/><path d="M6.5 6.5 Q9.5 8 10 10 Q8 9.5 6.5 6.5 Z"/></g>
++<g stroke="url(#m)" stroke-width="1.1"><path d="M1.5 26 V9 Q1.5 5 4 3.5 Q5.5 2.5 6.5 1.5 H26"/><path d="M1.5 18 C4.5 17 6 14.5 6 11.5 C6 8.8 4.3 7.8 3.2 9 C2.4 10 3.2 11.4 4.4 11"/><path d="M18 1.5 C17 4.5 14.5 6 11.5 6 C8.8 6 7.8 4.3 9 3.2 C10 2.4 11.4 3.2 11 4.4"/><path d="M6.5 6.5 Q9.5 8 10 10 Q8 9.5 6.5 6.5 Z"/></g>
++</g></svg>
+\ No newline at end of file
+diff --git a/public/ui/corner-tr.svg b/public/ui/corner-tr.svg
+new file mode 100644
+index 0000000..0f1b561
+--- /dev/null
++++ b/public/ui/corner-tr.svg
+@@ -0,0 +1,7 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28">
++<defs><linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
++<stop offset="0" stop-color="#e9d6a3"/><stop offset=".5" stop-color="#a98f5a"/><stop offset="1" stop-color="#6f5c37"/></linearGradient></defs>
++<g transform="translate(28 0) scale(-1 1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
++<g stroke="#0b0905" stroke-width="2.6" opacity=".85"><path d="M1.5 26 V9 Q1.5 5 4 3.5 Q5.5 2.5 6.5 1.5 H26"/><path d="M1.5 18 C4.5 17 6 14.5 6 11.5 C6 8.8 4.3 7.8 3.2 9 C2.4 10 3.2 11.4 4.4 11"/><path d="M18 1.5 C17 4.5 14.5 6 11.5 6 C8.8 6 7.8 4.3 9 3.2 C10 2.4 11.4 3.2 11 4.4"/><path d="M6.5 6.5 Q9.5 8 10 10 Q8 9.5 6.5 6.5 Z"/></g>
++<g stroke="url(#m)" stroke-width="1.1"><path d="M1.5 26 V9 Q1.5 5 4 3.5 Q5.5 2.5 6.5 1.5 H26"/><path d="M1.5 18 C4.5 17 6 14.5 6 11.5 C6 8.8 4.3 7.8 3.2 9 C2.4 10 3.2 11.4 4.4 11"/><path d="M18 1.5 C17 4.5 14.5 6 11.5 6 C8.8 6 7.8 4.3 9 3.2 C10 2.4 11.4 3.2 11 4.4"/><path d="M6.5 6.5 Q9.5 8 10 10 Q8 9.5 6.5 6.5 Z"/></g>
++</g></svg>
+\ No newline at end of file
+diff --git a/public/ui/side-l.svg b/public/ui/side-l.svg
+new file mode 100644
+index 0000000..1fd2e2a
+--- /dev/null
++++ b/public/ui/side-l.svg
+@@ -0,0 +1,7 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 22" width="10" height="22">
++<defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1">
++<stop offset="0" stop-color="#e9d6a3"/><stop offset=".5" stop-color="#a98f5a"/><stop offset="1" stop-color="#6f5c37"/></linearGradient></defs>
++<g transform="" fill="none" stroke-linecap="round" stroke-linejoin="round">
++<g stroke="#0b0905" stroke-width="2.6" opacity=".85"><path d="M8.5 2 Q5 6 1.5 11 Q5 16 8.5 20"/><path d="M8.5 7.5 Q6.5 9.5 5.2 11 Q6.5 12.5 8.5 14.5"/></g>
++<g stroke="url(#m)" stroke-width="1.1"><path d="M8.5 2 Q5 6 1.5 11 Q5 16 8.5 20"/><path d="M8.5 7.5 Q6.5 9.5 5.2 11 Q6.5 12.5 8.5 14.5"/></g>
++</g></svg>
+\ No newline at end of file
+diff --git a/public/ui/side-r.svg b/public/ui/side-r.svg
+new file mode 100644
+index 0000000..b400997
+--- /dev/null
++++ b/public/ui/side-r.svg
+@@ -0,0 +1,7 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 22" width="10" height="22">
++<defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1">
++<stop offset="0" stop-color="#e9d6a3"/><stop offset=".5" stop-color="#a98f5a"/><stop offset="1" stop-color="#6f5c37"/></linearGradient></defs>
++<g transform="translate(10 0) scale(-1 1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
++<g stroke="#0b0905" stroke-width="2.6" opacity=".85"><path d="M8.5 2 Q5 6 1.5 11 Q5 16 8.5 20"/><path d="M8.5 7.5 Q6.5 9.5 5.2 11 Q6.5 12.5 8.5 14.5"/></g>
++<g stroke="url(#m)" stroke-width="1.1"><path d="M8.5 2 Q5 6 1.5 11 Q5 16 8.5 20"/><path d="M8.5 7.5 Q6.5 9.5 5.2 11 Q6.5 12.5 8.5 14.5"/></g>
++</g></svg>
+\ No newline at end of file

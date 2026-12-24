@@ -6,8 +6,10 @@ import Transparency from './Transparency';
 import styles from './BuildPanel.module.css';
 
 interface Props {
+  /** клики ставят пометки, а не берут узлы */ guide: boolean;
   build: Build;
-  /** класс игрока или оба, если он не выбирал */ name: string;
+  /** восхождение или класс игрока; оба класса, если он не выбирал */ name: string;
+  /** портрет восхождения */ image: string | undefined;
   /** сколько очков сейчас; размер сборки значит она вся */ now: number;
   onNow: (points: number) => void;
   /** яркость узлов вне сборки, фильтра и поиска, в процентах */ others: number;
@@ -19,11 +21,12 @@ interface Props {
   /** кнопка выгрузки в игру */ children: ReactNode;
 }
 
-export default function BuildPanel({ build, name, now, onNow, others, report, canUndo, onOthers, onUndo, onClear, children }: Props) {
+export default function BuildPanel({ guide, build, name, image, now, onNow, others, report, canUndo, onOthers, onUndo, onClear, children }: Props) {
   const spent = build.taken.size;
   return (
     <section className={styles.panel} aria-label="My build">
       <div className={styles.row}>
+        {image && <img className={styles.portrait} src={image} alt="" width={44} height={44} />}
         <h2 className={styles.title}>My build{name && <small>{name}</small>}</h2>
         <button type="button" className={styles.button} disabled={!canUndo} onClick={onUndo}>Undo</button>
         <button type="button" className={styles.button} disabled={!spent} onClick={onClear}>Clear</button>
@@ -37,7 +40,7 @@ export default function BuildPanel({ build, name, now, onNow, others, report, ca
             <button type="button" className={styles.button} aria-label="Next step" disabled={now >= spent} onClick={() => onNow(now + 1)}>+</button>
           </div>
         </div>
-      ) : <p className={styles.note}>Click a node to take it with the path to it</p>}
+      ) : <p className={styles.note}>{guide ? 'Click nodes you want, double-click ones you don’t, then press Build it' : 'Click a node to take it with the path to it'}</p>}
       <Transparency className={styles.others} light={others} onLight={onOthers} />
       {children}
       {report && <p className={styles.report} role="status">{report.join(' · ')}</p>}

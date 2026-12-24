@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { Ascendancy } from '@/lib/ascendancies';
 import type { Build } from '@/lib/build';
 import { toGameFile } from '@/lib/export-build';
 import type { TreeData } from '@/lib/tree-types';
@@ -6,13 +7,13 @@ import Hint from './Hint';
 import styles from './UseInGame.module.css';
 
 /** Скачивает сборку файлом, который открывает Build Planner в самой игре */
-export default function UseInGame({ className, tree, build, order, name }: { className: string; tree: TreeData; build: Build; order: number[]; /** класс */ name: string }) {
+export default function UseInGame({ className, tree, build, order, name, ascendancy }: { className: string; tree: TreeData; build: Build; order: number[]; /** класс */ name: string; ascendancy: Ascendancy | undefined }) {
   /** какую сборку скачали: после любой правки пояснение исчезает */
   const [saved, setSaved] = useState<{ build: Build; filename: string } | null>(null);
   if (!build.taken.size) return null;
 
   function save() {
-    const { filename, text } = toGameFile(tree, build, order, name);
+    const { filename, text } = toGameFile(tree, build, order, name, ascendancy);
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;

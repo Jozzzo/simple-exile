@@ -15,17 +15,21 @@
 
 .field { min-width: 0; margin-bottom: 20px; }
 .caption { display: flex; align-items: center; gap: 8px; min-height: 20px; margin-bottom: 6px; color: var(--muted); font-size: 14px; }
-.who { display: grid; grid-template-columns: minmax(0, 1fr) 84px; column-gap: 20px; }
+.who { display: grid; grid-template-columns: minmax(0, 1fr) 64px; column-gap: 20px; }
+.who .line { height: 54px; }
 /* Класс и очки: строка с чертой вместо коробки */
 .line {
   box-sizing: border-box; width: 100%; height: 38px; padding: 0; border: 0; border-bottom: 1px solid #4a4638; border-radius: 0; background: none;
   color: var(--text); font: inherit; font-size: 17px;
 }
-select.line {
-  appearance: none; padding-right: 24px; cursor: pointer; text-overflow: ellipsis;
+.hero {
+  box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 0 24px 0 0; border: 0; border-bottom: 1px solid #4a4638;
+  color: var(--text); font: inherit; font-size: 17px; line-height: 1.2; text-align: left; cursor: pointer;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' fill='none' stroke='%23ecdcb4' stroke-width='1.5'%3E%3Cpath d='m1 1 7 7 7-7'/%3E%3C/svg%3E") no-repeat right center;
 }
-select.line option { background: var(--raised); }
+.hero img { flex: none; }
+.hero small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
+.hero:hover:enabled { border-color: var(--gold-text); }
 .line::placeholder { color: var(--muted); }
 .line:hover:enabled { border-color: var(--gold-text); }
 .line:disabled { opacity: .6; cursor: default; }
@@ -42,6 +46,7 @@ select.line option { background: var(--raised); }
 .choose { box-sizing: border-box; width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .choose:hover:enabled { border-color: #f0d391; }
 .choose[aria-pressed="true"], .choose[aria-expanded="true"] { border-color: var(--gold-text); background: #1d1a12; color: #fff3d1; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .added { margin: 8px 0 0; color: var(--muted); font-size: 14px; font-style: italic; }
 
 .go { display: flex; align-items: center; gap: 12px; }
@@ -74,7 +79,7 @@ select.line option { background: var(--raised); }
 .list > p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
 .clear { padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
-.opener:focus-visible, .close:focus-visible, .reset:focus-visible, .main:focus-visible, .choose:focus-visible, .clear:focus-visible, .line:focus-visible, .balance:focus-visible, .check input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
+.hero:focus-visible, .opener:focus-visible, .close:focus-visible, .reset:focus-visible, .main:focus-visible, .choose:focus-visible, .clear:focus-visible, .line:focus-visible, .balance:focus-visible, .check input:focus-visible { outline: 2px solid #f0d391; outline-offset: 2px; }
 
 /* На широком экране форма открыта всегда. Не хватает высоты, прокручивается она, а её кнопка на виду */
 @media (min-width: 980px) {

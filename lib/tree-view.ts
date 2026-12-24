@@ -1,4 +1,4 @@
-import { ATTRIBUTES, EMPTY, POINT_LIMIT, type Build, type Plan, type Rules } from './build';
+import { ATTRIBUTES, EMPTY, POINT_LIMIT, type Build, type Marks, type Plan, type Rules } from './build';
 import type { ClusterData, Edge, Rect, SolidKind, SolidNode, TreeData, TreeNode } from './tree-types';
 
 /** Что показать в подсказке и где */
@@ -24,6 +24,7 @@ type Target = SolidNode | Cluster;
 const SPRITE = 2;                 // 1 пиксель графики GGG = 2 единицы дерева
 const RING = 3742;                // диаметр центрального круга: медальоны совпадают со стартами классов
 const RING_PX = 1400;
+const PORTRAIT = 1900;            // диаметр картинки восхождения внутри круга
 const MAX_ZOOM = 1;
 const MIN_ZOOM = .5;              // доля от масштаба, при котором дерево видно целиком: чтобы оно помещалось и между панелями
 const CLUSTER_R = 130;            // внешнее кольцо свёрнутой ветки
@@ -36,6 +37,8 @@ const DOT: Record<SolidKind, number> = { small: 34, notable: 62, keystone: 105, 
 const SHEETS = { skills: 'skills', frame: 'frame', mastery: 'mastery-effect-disabled', ring: 'group-background' } as const;
 type Sheet = keyof typeof SHEETS;
 
+const DOUBLE = 350;                // мс между нажатиями двойного клика
+const MARK = { want: '#7ddc7a', ban: '#ff6a55' };
 const PAGE = '#07090c';            // фон страницы: к нему приглушаем узлы вне сборки и поиска
 
 /** Цвет, приглушённый до фона: light от 0 до 1. Не прозрачность, поэтому линии под узлом не просвечивают */
@@ -88,7 +91,7 @@ function arcOf(a: TreeNode, b: TreeNode, cx: number, cy: number) {
 }
 
 /** Рисует дерево на canvas и вешает управление. */
-export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules: Rules, startSimple: boolean, onHover: (hover: Hover | null) => void, onPress: (node: number) => void, onAttribute: (node: number, x: number, y: number) => void, onKeystone: (node: number) => void) {
+export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules: Rules, startSimple: boolean, onHover: (hover: Hover | null) => void, onPress: (node: number) => void, onAttribute: (node: number, x: number, y: number) => void, onKeystone: (node: number) => void, onMark: (node: number, double: boolean) => void) {
   const { edges, frames, ring } = tree;
   const nodes = tree.nodes.map(n => ({ ...n }));   // свои копии: setNodes меняет их на месте
   const ctx = canvas.getContext('2d')!;
@@ -185,6 +188,9 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules:
   const TURN = ['#8a7038', '#fff2cc', '#ffcf4d'];
   /** У свёрнутой ветки цвет самого раннего её узла в сборке */
   const turnIn = (c: Cluster) => Math.max(...[...c.taken].map(turnOf));
+  /** клики ставят пометки для подбора, а не берут узлы */
+  let guide = true;
+  let marks: Marks = new Map();
   let others = 1;                           // яркость остальных узлов, её выбирает игрок
   let building = false;                     // идёт подбор: дерево приглушаем сразу, а не когда он закончится
   /** Остальные есть, только когда что-то выделено: сборка, фильтр или поиск. Иначе всё дерево в полную яркость */
@@ -266,6 +272,7 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules:
 
   /** Картинки, приглушённые до фона точно по контуру. Уровней яркости одновременно не больше трёх, старые заменяем */
   const shaded = new Map<string, HTMLCanvasElement>();
+  let portrait: HTMLImageElement | null = null;
   function shadedSheet(key: 'skills' | 'frame', light: number) {
     const img = sheet[key];
     if (!(img instanceof HTMLImageElement) || light >= 1) return img;
@@ -424,6 +431,34 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules:
     ctx.stroke();
   }
 
+  /** Галочка у желанных узлов и крестик у запрещённых; у свёрнутой ветки значок стоит на ней самой */
+  function drawMarks(near: number) {
+    const s = view.s, done = new Set<string>();
+    for (const [i, mark] of marks) {
+      const n = nodes[i], fold = foldedInto(n);
+      if (!isSolid(n) || (fold && done.has(`${mark} ${clusters.indexOf(fold)}`))) continue;
+      if (fold) done.add(`${mark} ${clusters.indexOf(fold)}`);
+      const at = fold ?? n, r = fold ? CLUSTER_R : DOT[n.k] + (RADIUS[n.k] - DOT[n.k]) * near;
+      ctx.lineWidth = Math.max(14, 2.2 / s);
+      ctx.strokeStyle = MARK[mark];
+      ctx.beginPath();
+      ctx.arc(at.x, at.y, r + Math.max(26, 4 / s), 0, 7);
+      ctx.stroke();
+      // Значок сверху: want справа, ban слева, чтобы на одной ветке были видны оба
+      const b = Math.max(34, 7 / s), x = at.x + (mark === 'want' ? 1 : -1) * r * .8, y = at.y - r * .8;
+      ctx.beginPath();
+      ctx.arc(x, y, b, 0, 7);
+      ctx.fillStyle = MARK[mark];
+      ctx.fill();
+      ctx.beginPath();
+      if (mark === 'want') { ctx.moveTo(x - b * .45, y); ctx.lineTo(x - b * .1, y + b * .38); ctx.lineTo(x + b * .5, y - b * .38); }
+      else { ctx.moveTo(x - b * .4, y - b * .4); ctx.lineTo(x + b * .4, y + b * .4); ctx.moveTo(x + b * .4, y - b * .4); ctx.lineTo(x - b * .4, y + b * .4); }
+      ctx.lineWidth = b * .28;
+      ctx.strokeStyle = PAGE;
+      ctx.stroke();
+    }
+  }
+
   function paint() {
     frameId = 0;
     const dpr = canvas.width / W, s = view.s;
@@ -441,6 +476,7 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules:
     if (!kept) for (const n of masteries) if (seen(n, 260) && !foldedInto(n)) sprite(sheet.mastery, n.i, n.x, n.y);
     ctx.globalAlpha = 1;
     if (sheet.ring) ctx.drawImage(sheet.ring, -RING / 2, -RING / 2, RING, RING);
+    if (portrait?.complete && portrait.naturalWidth) ctx.drawImage(portrait, -PORTRAIT / 2, -PORTRAIT / 2, PORTRAIT, PORTRAIT);
 
     ctx.beginPath();
     for (const e of edges) if (seen(nodes[e[0]], 1700) || seen(nodes[e[1]], 1700)) trace(e);
@@ -519,6 +555,7 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules:
       for (const c of folded) drawCluster(c, near);
       if (near > 0) drawLabels(folded, near);
     }
+    if (!wanted) drawMarks(near);
     if (stage && !wanted) drawNext(stage.next, near);
     if (wanted) drawKeystones(wanted);
     else if (hover && hover.k !== 'cluster' && near < 1) {
@@ -573,11 +610,16 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules:
     if (p.kind === 'blocked') return `Needs ${points(n)}, you have ${POINT_LIMIT - build.taken.size} left`;
     return build.start === null ? `Click to start as ${nodes[p.start].n}, ${points(n)}` : `Click to take, ${points(n)}`;
   }
+  function markHint(i: number) {
+    const mark = marks.get(i);
+    return mark === 'want' ? 'Wanted. Click to unmark, double-click to ban' : mark === 'ban' ? 'Banned. Click to allow it again' : 'Click to want it, double-click to ban it';
+  }
+  let tapped = { node: null as Target | null, at: -Infinity };
   function point(target: Target | null, x = 0, y = 0, fresh = false) {
     last = { x, y };
     if (target !== hover || fresh) {
       hover = target;
-      plan = target && target.k !== 'cluster' && !wanted ? rules.plan(build, indexOf.get(target)!) : null;
+      plan = target && target.k !== 'cluster' && !wanted && !guide ? rules.plan(build, indexOf.get(target)!) : null;
       path = new Set(plan?.nodes.map(i => nodes[i]));
       draw();
       if (!fingers.size) canvas.dataset.cursor = !target ? '' : target.k === 'cluster' ? 'act' : 'over';
@@ -585,7 +627,7 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules:
     }
     if (!target) return;
     const own = target.k === 'cluster' ? undefined : attributeOf(target);
-    if (target.k !== 'cluster') onHover({ title: own === undefined ? target.n ?? '' : ATTRIBUTES[own], lines: [...own === undefined ? target.s ?? [] : [`+5 to [${ATTRIBUTES[own]}]`], ...wanted ? [] : stepOf(indexOf.get(target)!)], action: wanted ? (wanted.has(indexOf.get(target)!) ? 'Click to remove from the list' : 'Click to add to the list') : plan ? priceOf(plan, target) : undefined, x, y });
+    if (target.k !== 'cluster') onHover({ title: own === undefined ? target.n ?? '' : ATTRIBUTES[own], lines: [...own === undefined ? target.s ?? [] : [`+5 to [${ATTRIBUTES[own]}]`], ...wanted ? [] : stepOf(indexOf.get(target)!)], action: wanted ? (wanted.has(indexOf.get(target)!) ? 'Click to remove from the list' : 'Click to add to the list') : guide ? markHint(indexOf.get(target)!) : plan ? priceOf(plan, target) : undefined, x, y });
     else if (target.open) onHover({ title: target.title, lines: [], action: 'Click to collapse', x, y });
     else onHover({ title: target.title, lines: [target.hint, ...target.hits ? [`${target.hits.size} of ${target.members.length} nodes match`] : [], ...target.taken.size ? [`${target.taken.size} of ${target.members.length} nodes taken`] : []], total: { caption: `All ${target.members.length} nodes together:`, lines: target.total }, action: 'Click to expand', x, y });
   }
@@ -593,6 +635,12 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules:
     if (target?.k !== 'cluster') {
       const known = target === hover;        // на телефоне первое касание показывает узел и цену, второе берёт
       point(target, x, y);
+      if (target && !wanted && guide) {
+        const now = performance.now(), double = tapped.node === target && now - tapped.at < DOUBLE;
+        tapped = { node: double ? null : target, at: now };
+        if (double || known || !touch) onMark(indexOf.get(target)!, double);
+        return;
+      }
       if (target && !wanted && hubs.has(target) && plan && plan.kind !== 'blocked') { onAttribute(indexOf.get(target)!, x, y); return; }   // цена видна в меню
       if (target && (known || !touch)) { if (wanted) onKeystone(indexOf.get(target)!); else onPress(indexOf.get(target)!); }
       return;
@@ -750,9 +798,25 @@ export function createTreeView(canvas: HTMLCanvasElement, tree: TreeData, rules:
       if (same) point(hover, last.x, last.y, true); else { layRoads(); point(null); }
       draw();
     },
+    setMarks(next: Marks) {
+      marks = next;
+      point(hover, last.x, last.y, true);
+      draw();
+    },
+    /** true: клики ставят пометки, false: берут узлы */
+    setGuide(on: boolean) {
+      guide = on;
+      point(null);
+    },
     /** Яркость узлов вне сборки, фильтра и поиска, от 0 до 1 */
     setOthers(light: number) {
       others = light;
+      draw();
+    },
+    /** Картинка восхождения в центре дерева; null убирает её */
+    setPortrait(src: string | null) {
+      portrait = src ? new Image() : null;
+      if (portrait) { portrait.onload = draw; portrait.src = src!; }
       draw();
     },
     setBuilding(on: boolean) {

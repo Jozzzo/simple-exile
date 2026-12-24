@@ -8,7 +8,7 @@ import Rich from './Rich';
 import styles from './Summary.module.css';
 
 /** Всё, что даёт сборка. На широком экране список открыт всегда, на узком по кнопке */
-export default function Summary({ tree, build, note }: { tree: TreeData; build: Build; /** о какой части сборки речь */ note?: string }) {
+export default function Summary({ guide, tree, build, note }: { /** клики ставят пометки, а не берут узлы */ guide: boolean; tree: TreeData; build: Build; /** о какой части сборки речь */ note?: string }) {
   const [open, setOpen] = useState(false);
   const groups = useMemo(() => summarize(tree, build), [tree, build]);
   return (
@@ -23,7 +23,7 @@ export default function Summary({ tree, build, note }: { tree: TreeData; build: 
             <h3>{g.title}</h3>
             <ul>{g.lines.map(line => <li key={line}><Rich text={line} /></li>)}</ul>
           </div>
-        )) : <p>Click a node to take it with the path to it. Everything your nodes give adds up here.</p>}
+        )) : <p>{guide ? 'Press Build it to get a tree.' : 'Click a node to take it with the path to it.'} Everything your nodes give adds up here.</p>}
       </div>
     </section>
   );

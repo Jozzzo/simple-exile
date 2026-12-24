@@ -15,6 +15,21 @@ export interface Build {
 }
 export const EMPTY: Build = { start: null, taken: new Set(), attributes: new Map() };
 
+/** Пометки игрока для подбора: want узел взять обязательно, ban не брать и не проходить через него */
+export type Mark = 'want' | 'ban';
+export type Marks = ReadonlyMap<number, Mark>;
+export const marked = (marks: Marks, mark: Mark) => [...marks].flatMap(([i, m]) => m === mark ? [i] : []);
+
+/** Сборка без запрещённых узлов и всего, что держалось только на них */
+export function without(tree: TreeData, build: Build, banned: ReadonlySet<number>): Build {
+  if (build.start === null || ![...build.taken].some(i => banned.has(i))) return build;
+  const near = new Map<number, number[]>([build.start, ...build.taken].map(i => [i, []]));
+  for (const [a, b] of tree.edges) if (near.has(a) && near.has(b)) { near.get(a)!.push(b); near.get(b)!.push(a); }
+  const taken = new Set<number>(), queue = [build.start];
+  for (const i of queue) for (const j of near.get(i)!) if (j !== build.start && !banned.has(j) && !taken.has(j)) { taken.add(j); queue.push(j); }
+  return { start: build.start, taken, attributes: new Map([...build.attributes].filter(([i]) => taken.has(i))) };
+}
+
 /** Сколько Strength, Dexterity и Intelligence даёт дерево, без начальных значений класса */
 export function sumAttributes(tree: TreeData, { taken, attributes }: Build) {
   const sum = [0, 0, 0];

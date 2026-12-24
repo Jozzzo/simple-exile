@@ -7,8 +7,10 @@ export interface Wish {
   /** сборка, которую надо сохранить и продолжить; без неё начинаем с нуля */ keep?: Build;
   /** сколько очков можно потратить */ points: number;
   /** названия бонусов из фильтра */ bonuses: string[];
+  /** восхождение: вес каждого узла и близость бонусов, см. lib/ascendancies.ts */ ascendancy?: { weights: Float64Array; themes: Record<string, number> };
   /** что важнее: 0 только выживаемость, 1 только урон, посередине поровну */ balance?: number;
-  /** индексы Keystone, которые обязательно взять */ keystones: readonly number[];
+  /** индексы узлов, которые обязательно взять: Keystone и всё, что игрок пометил */ keystones: readonly number[];
+  /** узлы, которые нельзя брать; в keep их быть не должно */ banned?: ReadonlySet<number>;
   /** сколько гнёзд должно быть в дереве вместе с сохранёнными: не больше и по возможности не меньше; без числа сколько выгодно */ sockets?: number;
   /** сколько Strength, Dexterity и Intelligence должно дать дерево */ attributes: readonly number[];
 }
@@ -17,6 +19,11 @@ const WANTED = 1000;              // Keystone, который игрок выб�
 const FIRST = 3;                  // столько стоит вообще не дать бонус, который просили
 const MUST = 3;                   // цена недостающего узла характеристик: дороже любого бонуса
 const SOCKET = 3;                 // цена гнезда, которого не хватает до заказанного числа
+const FIT = 1.2;                 // сила весов восхождения рядом с одним выбранным бонусом: дерево похоже на то, что берут игроки, а просьбы почти не страдают
+const CLOSE = .7;                 // бонус настолько близок восхождению, что узлы для него полезны и без просьбы
+const PLAYED = .6;               // узел с таким весом (его берёт каждый пятый) полезен восхождению, даже если он для особого оружия или стиля
+const STEP = 8;                   // длина шага по узлу без веса; чем узел ценнее, тем шаг короче, но не меньше 1
+const PULLS = [0, .5, 1.5, 4];    // насколько ценные узлы укорачивают дорогу: 0 это просто меньше очков
 const ROUNDS = 900;
 const TINY = 1e-6;                // суммы дробные, и после вычитания ноль бывает неточным
 const REACH = 24;                 // дальше стольких очков за одним узлом не ходим
@@ -51,11 +58,14 @@ export function* search(tree: TreeData, wish: Wish): Generator<number, Build, bo
 
   const asked = tree.bonuses.filter(b => wish.bonuses.includes(b.title));
   const isNarrow = (b: { title: string; group: string }) => NARROW_GROUPS.has(b.group) || NARROW.has(b.title);
-  const useful = new Set(asked.flatMap(b => isNarrow(b) ? b.nodes : []));
+  const close = Object.entries(wish.ascendancy?.themes ?? {}).flatMap(([title, near]) => near >= CLOSE ? [title] : []);
+  const wantedTitles = new Set([...wish.bonuses, ...close]);
+  const useful = new Set(tree.bonuses.filter(b => wantedTitles.has(b.title)).flatMap(b => isNarrow(b) ? b.nodes : []));
   const useless = new Set(tree.bonuses.flatMap(b => isNarrow(b) ? b.nodes.filter(i => !useful.has(i)) : []));
   // «Damage against Blinded Enemies» бесполезен, если игрок не просил ослепление
-  for (const [i, titles] of tree.needs) if (!titles.some(t => wish.bonuses.includes(t))) useless.add(i);
+  for (const [i, titles] of tree.needs) if (!titles.some(t => wantedTitles.has(t))) useless.add(i);
   const force = importance(wish.balance ?? .5);
+  wish.ascendancy?.weights.forEach((weight, i) => { if (weight >= PLAYED) useless.delete(i); });
   /** во сколько раз ползунок ослабил узел: он про выживаемость, про урон или ни про что */
   const share = new Float64Array(N).fill(1);
   for (const i of tree.sides.survival) share[i] = force.survival;
@@ -70,8 +80,11 @@ export function* search(tree: TreeData, wish: Wish): Generator<number, Build, bo
       const amount = b.worth[n] * (b.side ? 1 : share[i]);
       return amount ? [[i, amount]] : [];
     });
-    return found.length ? [{ force: b.side ? force[b.side] : 1, found }] : [];
+    return found.length ? [{ force: b.side ? force[b.side] : 1, first: FIRST, found }] : [];
   });
+  // Веса восхождения работают как ещё один бонус, только его никто не обязан давать
+  const fit = [...wish.ascendancy?.weights ?? []].flatMap((weight, i): [number, number][] => weight * share[i] > 0 && !useless.has(i) && nodes[i].k !== 'keystone' ? [[i, weight * share[i]]] : []);
+  if (fit.length) picked.push({ force: FIT, first: 0, found: fit });
   picked.forEach((b, k) => b.found.forEach(([i, amount]) => gives[i].push([k, amount])));
 
   const kept = wish.keep?.start === start ? wish.keep : EMPTY;
@@ -80,7 +93,7 @@ export function* search(tree: TreeData, wish: Wish): Generator<number, Build, bo
   for (const i of tree.hubs) if (!kept.taken.has(i)) isHub[i] = 1;
   const wanted = new Set(wish.keystones.filter(i => !kept.taken.has(i)));
   // Keystone меняет правила игры и обычно с минусом, поэтому берём только те, что игрок выбрал сам
-  const closed = nodes.map((n, i) => n.k === 'start' || n.k === 'mastery' || (n.k === 'keystone' && !wanted.has(i)) || kept.taken.has(i));
+  const closed = nodes.map((n, i) => n.k === 'start' || n.k === 'mastery' || (n.k === 'keystone' && !wanted.has(i)) || kept.taken.has(i) || !!wish.banned?.has(i));
 
   /* ---------- текущее дерево ---------- */
   const has = new Uint8Array(N);
@@ -88,7 +101,7 @@ export function* search(tree: TreeData, wish: Wish): Generator<number, Build, bo
   const already = sumAttributes(tree, kept), fixed = [...already];
   const isSocket = nodes.map(n => n.k === 'jewel'), limit = wish.sockets ?? Infinity;
   let sockets = [...kept.taken].filter(i => isSocket[i]).length;
-  const isFull = (i: number) => isSocket[i] && sockets >= limit;
+  const isFull = (i: number) => isSocket[i] && sockets >= limit && !wanted.has(i);
   let size = 0, spare = 0, missing = wanted.size;
   function put(i: number, sign: 1 | -1) {
     has[i] = sign === 1 ? 1 : 0;
@@ -105,20 +118,24 @@ export function* search(tree: TreeData, wish: Wish): Generator<number, Build, bo
   }
   const lack = () => Math.max(0, ATTRIBUTES.reduce((sum, _, k) => sum + Math.ceil(Math.max(0, wish.attributes[k] - fixed[k]) / 5), 0) - spare);
   // Корень уравнивает бонусы: первые узлы каждого ценнее, чем десятые одного и того же
-  const score = () => totals.reduce((sum, t, k) => sum + picked[k].force * (t > TINY ? Math.sqrt(t) : -FIRST), 0) - WANTED * missing - MUST * lack() - (limit < Infinity ? SOCKET * Math.max(0, limit - sockets) : 0) - size * 1e-4;
+  const score = () => totals.reduce((sum, t, k) => sum + picked[k].force * (t > TINY ? Math.sqrt(t) : -picked[k].first), 0) - WANTED * missing - MUST * lack() - (limit < Infinity ? SOCKET * Math.max(0, limit - sockets) : 0) - size * 1e-4;
 
   /* ---------- шаги ---------- */
   const usable = nodes.flatMap((_, i) => closed[i] ? [] : [i]);
-  const seenAt = new Int32Array(N), cost = new Int32Array(N), from = new Int32Array(N);
+  const seenAt = new Int32Array(N), doneAt = new Int32Array(N), way = new Int32Array(N), cost = new Int32Array(N), from = new Int32Array(N);
   const gain = new Float64Array(N), help = new Float64Array(N), ownGain = new Float64Array(N), ownHelp = new Float64Array(N);
   let tick = 0;
-  /** Достраиваем: каждый раз берём дорогу, которая больше всего даёт на одно очко */
-  function grow(noise: number, must: number) {
+  /**
+   * Достраиваем: каждый раз берём дорогу, которая больше всего даёт на одно очко.
+   * Дороги ищем по взвешенному графу (Dijkstra): шаг на узел тем короче, чем узел ценнее, поэтому дорога может
+   * сделать крюк через полезные узлы. pull: насколько сильно они её притягивают.
+   */
+  function grow(noise: number, must: number, pull: number) {
     while (size < budget) {
-      const need = lack(), first = must === MUST ? FIRST * 5 : FIRST;
+      const need = lack(), hurry = must === MUST ? 5 : 1;
       const sums = totals.map(t => Math.max(0, t)), roots = sums.map(Math.sqrt);
-      const reach = Math.min(budget - size, missing || totals.some(t => t <= TINY) ? POINT_LIMIT : REACH);
-      const worth = (i: number) => { let sum = wanted.has(i) ? WANTED : isSocket[i] && limit < Infinity ? SOCKET : 0; for (const [k, amount] of gives[i]) sum += picked[k].force * (Math.sqrt(sums[k] + amount) - roots[k] + (sums[k] > TINY ? 0 : first)); return sum; };
+      const reach = Math.min(budget - size, missing || totals.some((t, k) => t <= TINY && picked[k].first) ? POINT_LIMIT : REACH);
+      const worth = (i: number) => { let sum = wanted.has(i) ? WANTED : isSocket[i] && limit < Infinity ? SOCKET : 0; for (const [k, amount] of gives[i]) sum += picked[k].force * (Math.sqrt(sums[k] + amount) - roots[k] + (sums[k] > TINY ? 0 : picked[k].first * hurry)); return sum; };
       const helps = (i: number) => {
         if (!need) return 0;
         if (isHub[i]) return must;
@@ -126,21 +143,24 @@ export function* search(tree: TreeData, wish: Wish): Generator<number, Build, bo
         return a ? must * a.reduce((sum, v, k) => sum + Math.min(v, Math.max(0, wish.attributes[k] - fixed[k])), 0) / 5 : 0;
       };
       tick++;
-      const queue: number[] = [];
+      const queues: number[][] = [];   // узлы по длине дороги: она целая и небольшая, поэтому куча не нужна
       const visit = (i: number, back: number, c: number) => {
-        if (seenAt[i] === tick && cost[i] !== c) return;
+        if (doneAt[i] === tick) return;
         if (seenAt[i] !== tick) { ownGain[i] = gives[i].length || wanted.has(i) ? worth(i) : 0; ownHelp[i] = need ? helps(i) : 0; }
         const g = (back < 0 ? 0 : gain[back]) + ownGain[i], h = (back < 0 ? 0 : help[back]) + ownHelp[i];
-        if (seenAt[i] !== tick) { seenAt[i] = tick; cost[i] = c; queue.push(i); }
-        else if (gain[i] + help[i] >= g + h) return;
+        const length = (back < 0 ? 0 : way[back]) + Math.max(1, Math.round(STEP / (1 + pull * (ownGain[i] + ownHelp[i]))));
+        if (seenAt[i] === tick && (length > way[i] || (length === way[i] && gain[i] + help[i] >= g + h))) return;
+        if (seenAt[i] !== tick || length < way[i]) (queues[length] ??= []).push(i);
+        seenAt[i] = tick; way[i] = length; cost[i] = c;
         gain[i] = g; help[i] = h; from[i] = back;
       };
       const around = (i: number, back: number, c: number) => { for (const j of near[i]) if (!has[j] && !closed[j] && !isFull(j)) visit(j, back, c); };
       around(start, -1, 1);
       for (let i = 0; i < N; i++) if (has[i]) around(i, -1, 1);
       let best = -1, top = 1e-9;
-      for (let q = 0; q < queue.length; q++) {
-        const i = queue[q];
+      for (let length = 1; length < queues.length; length++) for (const i of queues[length] ?? []) {
+        if (doneAt[i] === tick || way[i] !== length) continue;
+        doneAt[i] = tick;
         const rate = (gain[i] + Math.min(help[i], must * need)) / cost[i] * (1 + noise * random());
         if (rate > top) { top = rate; best = i; }
         if (cost[i] < reach) around(i, i, cost[i] + 1);
@@ -181,7 +201,7 @@ export function* search(tree: TreeData, wish: Wish): Generator<number, Build, bo
     for (const i of list) if (!has[i]) put(i, 1);
   }
 
-  grow(0, MUST);
+  grow(0, MUST, 0);
   trim();
   let now = mine(), nowScore = score(), best = now, bestScore = nowScore, calm = 0;
   for (let round = 0; round < ROUNDS && now.length && (picked.length || wanted.size > 1); round++) {
@@ -193,9 +213,9 @@ export function* search(tree: TreeData, wish: Wish): Generator<number, Build, bo
       put(list[Math.floor(random() * list.length)], -1);
       dropLoose();
     }
-    grow(random() * 2, random() < .5 ? MUST : .5);
+    grow(random() * 2, random() < .5 ? MUST : .5, PULLS[Math.floor(random() * PULLS.length)]);
     trim();
-    grow(0, MUST);                 // очки, которые освободились
+    grow(0, MUST, 0);               // очки, которые освободились
     const next = score();
     if (next >= nowScore || random() < Math.exp((next - nowScore) / heat)) { now = mine(); nowScore = next; } else restore(now);
     if (nowScore > bestScore + 1e-9) { best = now; bestScore = nowScore; calm = 0; }

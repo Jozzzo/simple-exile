@@ -1,24 +1,28 @@
 import type { Build } from './build';
-import type { SolidKind, TreeData } from './tree-types';
+import type { TreeData } from './tree-types';
 
-/** Польза узла по виду. Keystone в конце: у них есть цена, к которой персонаж в начале не готов */
-const WORTH: Record<SolidKind, number> = { small: 1, notable: 3, jewel: 1, keystone: .05 };
+const KEYSTONE = .05;             // в конце: у них есть цена, к которой персонаж в начале не готов
+const JEWEL = 1;                  // пустое гнездо полезно, только когда есть самоцвет
+const PLAIN = .5;                 // узел, эффекта которого нет ни в одном бонусе
 const TRAVEL = .3;                // узел Attribute: в основном дорога
 
-/** В каком порядке брать узлы сборки. Начало списка любой длины связано со стартом. */
-export function orderOf(tree: TreeData, { start, taken }: Build): number[] {
+/** В каком порядке брать узлы сборки: раньше те, что больше дают именно ей. weights: веса узлов для восхождения. Начало списка любой длины связано со стартом. */
+export function orderOf(tree: TreeData, { start, taken }: Build, weights?: Float64Array): number[] {
   if (start === null) return [];
   const near = new Map<number, number[]>([start, ...taken].map(i => [i, []]));
   for (const [a, b] of tree.edges) if (near.has(a) && near.has(b)) { near.get(a)!.push(b); near.get(b)!.push(a); }
   for (const list of near.values()) list.sort((a, b) => a - b);   // порядок не зависит от того, как собирали
 
   // Тема сборки: чем больше узлов дают бонус, тем раньше он нужен
-  const theme = new Map<number, number>();
-  const shared = tree.bonuses.map(b => b.nodes.filter(i => taken.has(i)));
+  const value = new Map<number, number>();
+  const shared = tree.bonuses.map(b => b.nodes.flatMap((i, k) => taken.has(i) ? [[i, b.worth[k]]] : []));
   const most = Math.max(1, ...shared.map(list => list.length));
-  for (const list of shared) for (const i of list) theme.set(i, Math.max(theme.get(i) ?? 0, list.length / most));
+  for (const list of shared) for (const [i, amount] of list) value.set(i, (value.get(i) ?? 0) + amount * (1 + 2 * list.length / most));
   const hubs = new Set(tree.hubs);
-  const worth = (i: number) => hubs.has(i) ? TRAVEL : WORTH[tree.nodes[i].k as SolidKind] * (1 + 2 * (theme.get(i) ?? 0));
+  const worth = (i: number) => {
+    const { k } = tree.nodes[i];
+    return hubs.has(i) ? TRAVEL : k === 'keystone' ? KEYSTONE : k === 'jewel' ? JEWEL : (value.get(i) ?? PLAIN) + (weights?.[i] ?? 0);
+  };
 
   const order: number[] = [], have = new Set([start]);
   while (order.length < taken.size) {

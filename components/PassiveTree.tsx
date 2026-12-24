@@ -24,7 +24,7 @@ const GAP = 18, EDGE = 12;
 function Tooltip({ hover }: { hover: Hover }) {
   const ref = useRef<HTMLDivElement>(null);
 
-  // Размер известен только после отрисовки, поэтому ставим на место до показа кадра
+  // The size is known only after rendering, so position it before the frame is shown
   useLayoutEffect(() => {
     const el = ref.current!, w = el.offsetWidth, h = el.offsetHeight;
     const x = hover.x + GAP + w > innerWidth - EDGE ? hover.x - GAP - w : hover.x + GAP;
@@ -48,14 +48,14 @@ function Tooltip({ hover }: { hover: Hover }) {
   );
 }
 
-/** Часть экрана, которую не закрывают панели */
+/** The part of the screen not covered by panels */
 function freeArea(labels = false) {
-  const area = clearArea(), side = labels ? Math.min(60, (area.right - area.left) * .1) : 0;   // поля, чтобы подписи у края не обрезались
+  const area = clearArea(), side = labels ? Math.min(60, (area.right - area.left) * .1) : 0;   // padding, so that labels at the edge are not cut off
   return { left: area.left + side, right: area.right - side, top: area.top, bottom: area.bottom - side / 3 };
 }
 function clearArea() {
   const own = document.querySelector('#build')?.getBoundingClientRect(), form = document.querySelector('#planner')?.getBoundingClientRect();
-  // Подсказка выбора Keystone стоит то сверху, то снизу
+  // The keystone picking hint is sometimes at the top and sometimes at the bottom
   const bar = document.querySelector('#keystone-bar')?.getBoundingClientRect(), above = bar && bar.top < innerHeight / 2 ? bar.bottom + 12 : 0;
   if (innerWidth <= 979) return { left: 0, right: innerWidth, top: Math.max(172, above), bottom: own?.top ?? innerHeight };
   return { left: form?.right ?? 0, right: own?.left ?? innerWidth, top: Math.max(124, above), bottom: bar && !above ? bar.top : innerHeight - 30 };
@@ -64,36 +64,36 @@ function clearArea() {
 export default function PassiveTree() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<ReturnType<typeof createTreeView> | null>(null);
-  /** общее дерево, как в выгрузке */
+  /** the common tree, as in the export */
   const [base, setTree] = useState<TreeData | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);
   const [failed, setFailed] = useState(false);
   const [simple, setSimple] = useState(true);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
-  /** сборка и прошлые её состояния для Undo */
+  /** the build and its past states for Undo */
   const [{ build, past }, setBuilds] = useState<{ build: Build; past: Build[] }>({ build: EMPTY, past: [] });
   const [ascendancies, setAscendancies] = useState<Ascendancy[]>([]);
-  /** выбранные восхождения, не больше одного на каждый старт. У тех, кто заходил раньше, тут могут быть названия классов */
+  /** picked ascendancies, at most one per start. For returning visitors there may be class names here */
   const [classes, setClasses] = useState<string[]>([]);
-  const [others, setOthers] = useState(10);   // на слайдере это 90% прозрачности
-  /** идёт подбор */
+  const [others, setOthers] = useState(10);   // on the slider this is 90% transparency
+  /** the search is running */
   const [building, setBuilding] = useState(false);
-  /** сколько очков у игрока сейчас; null: показываем сборку целиком */
+  /** how many points the player has now; null: show the whole build */
   const [now, setNow] = useState<number | null>(null);
-  /** итог подбора виден, пока на дереве именно эта сборка */
+  /** the result of the search is visible while this exact build is on the tree */
   const [planned, setPlanned] = useState<{ build: Build; report: string[] } | null>(null);
-  /** Keystone для подбора и режим, в котором их выбирают на дереве */
+  /** Keystones for the planner and the mode in which they are picked on the tree */
   const [keystones, setKeystones] = useState<number[]>([]);
   const [choosing, setChoosing] = useState(false);
   const [marks, setMarks] = useState<Marks>(new Map());
-  /** клики берут узлы вручную; иначе ставят пометки для подбора */
+  /** clicks take nodes by hand; otherwise they set marks for the planner */
   const [byHand, setByHand] = useState(false);
-  /** растёт, когда пометки требуют перестроить дерево */
+  /** grows when marks require the tree to be rebuilt */
   const [rebuild, setRebuild] = useState(0);
-  /** Деревья, которые собрал подбор: только их и можно перестраивать без спроса */
+  /** Trees made by the planner: only these may be rebuilt without asking */
   const [auto] = useState(() => new WeakSet<Build>());
-  /** узел Attribute, у которого открыто меню */
+  /** the Attribute node whose menu is open */
   const [asked, setAsked] = useState<{ node: number; x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => { setAsked(null); canvasRef.current?.focus({ preventScroll: true }); }, []);
   const rules = useMemo(() => base && createRules(base), [base]);
@@ -114,17 +114,17 @@ export default function PassiveTree() {
     return ascendancies.find(a => classes.includes(a.name) && names.includes(a.class));
   };
   const ascendancy = ascendancyOf(build.start);
-  /** дерево выбранного класса: у некоторых часть узлов у старта своя */
+  /** the tree of the chosen class: some have their own nodes near the start */
   const tree = base && classTree(base, build.start === null ? undefined : classOf(build.start));
   function pickAscendancy(picked: Ascendancy) {
     const same = rules?.starts.find(s => s.names.includes(picked.class))?.names ?? [];
     const next = [...classes.filter(c => !same.includes(classNamed(c))), picked.name];
     setClasses(next);
-    if (rules?.starts.some(s => s.index === build.start && s.names.includes(picked.class))) setPlanned(null);   // узлы сменились, итог подбора уже не про них
-    try { localStorage.setItem(SAVED_CLASSES, next.join(',')); } catch { /* не запомнится, и ладно */ }
+    if (rules?.starts.some(s => s.index === build.start && s.names.includes(picked.class))) setPlanned(null);   // the nodes have changed, so the result of the search is no longer about them
+    try { localStorage.setItem(SAVED_CLASSES, next.join(',')); } catch { /* it will not be remembered, and that is fine */ }
   }
 
-  /** Клик: желанный или без пометки. Двойной клик: запрещён или без пометки; первый его клик при этом отменяется */
+  /** Click: wanted or no mark. Double click: banned or no mark; its first click is undone */
   const firstRef = useRef<{ node: number; was: Mark | undefined; at: number } | null>(null);
   function mark(node: number, double: boolean) {
     const first = firstRef.current, now = performance.now(), was = double && first?.node === node && now - first.at < 1000 ? first.was : marks.get(node);
@@ -132,7 +132,7 @@ export default function PassiveTree() {
     const next = new Map(marks), to: Mark | undefined = double ? (was === 'ban' ? undefined : 'ban') : was ? undefined : 'want';
     if (to) next.set(node, to); else next.delete(node);
     setMarks(next);
-    // Дерево уже такое, как просят: перестраивать незачем
+    // The tree is already as requested: no need to rebuild
     const fits = to === 'want' ? build.taken.has(node) : to === 'ban' ? !build.taken.has(node) : was === 'want' && !build.taken.has(node);
     if ((!fits && auto.has(build)) || building) setRebuild(n => n + 1);
   }
@@ -143,7 +143,7 @@ export default function PassiveTree() {
   const goTo = (points: number) => setNow(points < order.length ? points : null);
   function dim(percent: number) {
     setOthers(percent);
-    try { localStorage.setItem(SAVED_OTHERS, String(percent)); } catch { /* не запомнится, и ладно */ }
+    try { localStorage.setItem(SAVED_OTHERS, String(percent)); } catch { /* it will not be remembered, and that is fine */ }
   }
   function clear() { setNow(null); change(now => ({ ...EMPTY, start: now.start })); }
 
@@ -165,7 +165,7 @@ export default function PassiveTree() {
           setClasses(localStorage.getItem(SAVED_CLASSES)?.split(',') ?? []);
           const points = localStorage.getItem(SAVED_NOW);
           if (points !== null && Number(points) >= 0) setNow(Math.floor(Number(points)));
-        } catch { /* хранилище запрещено: начнём с пустой сборки */ }
+        } catch { /* storage is not allowed: start with an empty build */ }
         const loaded = createRules(data).unpack(saved), at = new Map(data.ids.map((id, i) => [id, i]));
         try {
           if (localStorage.getItem(SAVED_AUTO)) auto.add(loaded);
@@ -173,7 +173,7 @@ export default function PassiveTree() {
           const { marks: old = {}, keystones: big = [] } = JSON.parse(localStorage.getItem(SAVED_MARKS) ?? '{}');
           setMarks(new Map(Object.entries(old).flatMap(([id, m]): [number, Mark][] => at.has(id) && (m === 'want' || m === 'ban') ? [[at.get(id)!, m]] : [])));
           setKeystones(big.flatMap((id: string) => at.get(id) ?? []));
-        } catch { /* пометок нет или они испорчены: начнём без них */ }
+        } catch { /* no marks, or they are corrupted: start without them */ }
         setBuilds({ build: loaded, past: [] });
         setTree(data);
       })
@@ -206,24 +206,24 @@ export default function PassiveTree() {
   useEffect(() => viewRef.current?.setBuilding(building), [tree, building]);
   useEffect(() => viewRef.current?.setGuide(!byHand), [tree, byHand]);
   useEffect(() => viewRef.current?.setMarks(marks), [tree, marks]);
-  // Порядок важен: сначала режим, потом что показывать
+  // The order matters: first the mode, then what to show
   useEffect(() => viewRef.current?.setKeystones(choosing ? new Set(keystones) : null), [tree, choosing, keystones]);
   useEffect(() => viewRef.current?.show(choosing ? allKeystones : kept, choosing ? null : found), [tree, choosing, allKeystones, kept, found]);
   useEffect(() => {
     if (!rules) return;
     viewRef.current?.setBuild(build);
-    try { localStorage.setItem(SAVED, rules.pack(build)); if (auto.has(build)) localStorage.setItem(SAVED_AUTO, '1'); else localStorage.removeItem(SAVED_AUTO); } catch { /* сборка просто не переживёт перезагрузку */ }
+    try { localStorage.setItem(SAVED, rules.pack(build)); if (auto.has(build)) localStorage.setItem(SAVED_AUTO, '1'); else localStorage.removeItem(SAVED_AUTO); } catch { /* the build simply will not survive a reload */ }
   }, [rules, build, auto]);
   useEffect(() => {
     if (!base) return;
     try {
       localStorage.setItem(SAVED_MARKS, JSON.stringify({ marks: Object.fromEntries([...marks].map(([i, m]) => [base.ids[i], m])), keystones: keystones.map(i => base.ids[i]) }));
       if (byHand) localStorage.setItem(SAVED_HAND, '1'); else localStorage.removeItem(SAVED_HAND);
-    } catch { /* не запомнится, и ладно */ }
+    } catch { /* it will not be remembered, and that is fine */ }
   }, [base, marks, keystones, byHand]);
 
   const order = useMemo(() => tree ? orderOf(tree, build, ascendancy && weightsOf(tree, ascendancy)) : [], [tree, build, ascendancy]);
-  /** Сколько уже взято, если показываем прокачку; всё взято значит показывать нечего */
+  /** How many are taken when levelling is shown; everything taken means there is nothing to show */
   const step = now !== null && now < order.length ? now : null;
   useEffect(() => viewRef.current?.setStage(order, step), [tree, order, step]);
   const current = useMemo((): Build => {
@@ -233,10 +233,10 @@ export default function PassiveTree() {
   }, [build, order, step]);
   useEffect(() => {
     if (!tree) return;
-    try { if (now === null) localStorage.removeItem(SAVED_NOW); else localStorage.setItem(SAVED_NOW, String(now)); } catch { /* не запомнится, и ладно */ }
+    try { if (now === null) localStorage.removeItem(SAVED_NOW); else localStorage.setItem(SAVED_NOW, String(now)); } catch { /* it will not be remembered, and that is fine */ }
   }, [tree, now]);
 
-  // Сохранённую сборку сразу показываем в свободной части экрана; дальше камерой управляет игрок
+  // Show a saved build in the free part of the screen right away; after that the player controls the camera
   const framed = useRef(false);
   useEffect(() => {
     if (!tree || framed.current) return;
@@ -247,7 +247,7 @@ export default function PassiveTree() {
   const count = kept && found ? [...found].filter(i => kept.has(i)).length : (found ?? kept)?.size;
 
   const className = tree && build.start !== null ? classOf(build.start) ?? tree.nodes[build.start].n ?? '' : '';
-  /** На широком экране стоит в форме под Build it, на узком в My build */
+  /** On a wide screen it is in the form under Build it, on a narrow one in My build */
   const game = (place: string) => tree && <UseInGame className={place} tree={tree} build={build} order={order} name={className} ascendancy={ascendancy} />;
 
   if (failed) return <p className={styles.error} role="alert">Couldn&apos;t load the tree. Refresh the page to try again.</p>;

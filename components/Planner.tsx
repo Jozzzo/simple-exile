@@ -16,33 +16,33 @@ import own from './Planner.module.css';
 const styles = { ...shared, ...own };
 
 interface Props {
-  /** общее дерево: у класса, для которого подбираем, оно может быть своё */ base: TreeData;
+  /** the common tree: the class we are building for may have its own */ base: TreeData;
   starts: { index: number; names: string[] }[];
-  /** какой класс из стоящих на этом старте; undefined: игрок не говорил, а их там два */ classOf: (start: number) => string | undefined;
+  /** which of the classes at this start; undefined: the player did not say, and there are two */ classOf: (start: number) => string | undefined;
   ascendancies: Ascendancy[];
-  /** восхождение, выбранное для этого старта */ ascendancyOf: (start: number | null) => Ascendancy | undefined;
+  /** the ascendancy picked for this start */ ascendancyOf: (start: number | null) => Ascendancy | undefined;
   onAscendancy: (ascendancy: Ascendancy) => void;
   build: Build;
-  /** бонусы, выбранные в фильтре: с них удобно начать */ filter: string[];
-  /** Keystone, которые надо взять */ keystones: number[];
+  /** bonuses picked in the filter: a handy starting point */ filter: string[];
+  /** keystones to take */ keystones: number[];
   onKeystones: (keystones: number[]) => void;
-  /** сейчас их выбирают на дереве */ choosing: boolean;
+  /** they are being picked on the tree right now */ choosing: boolean;
   onChoosing: (on: boolean) => void;
-  /** выбрали класс, пока дерево пустое */ onStart: (start: number | null) => void;
-  /** итог подбора, пока сборку не изменили */ report: string[] | null;
-  /** кнопка выгрузки в игру */ children: ReactNode;
-  /** подбор начался или закончился */ onBusy: (busy: boolean) => void;
-  /** again: дерево перестроили из-за пометки, камеру трогать не надо */ onDone: (build: Build, report: string[], again: boolean) => void;
+  /** a class was chosen while the tree is empty */ onStart: (start: number | null) => void;
+  /** result of the search, until the build is changed */ report: string[] | null;
+  /** button that exports to the game */ children: ReactNode;
+  /** the search started or finished */ onBusy: (busy: boolean) => void;
+  /** again: the tree was rebuilt because of a mark, leave the camera alone */ onDone: (build: Build, report: string[], again: boolean) => void;
   marks: Marks;
-  /** again: дерево после этого стоит перестроить */ onClearMarks: (again: boolean) => void;
-  /** клики берут узлы вручную, а не ставят пометки */ byHand: boolean;
+  /** again: the tree should be rebuilt afterwards */ onClearMarks: (again: boolean) => void;
+  /** clicks take nodes by hand instead of setting marks */ byHand: boolean;
   onByHand: (on: boolean) => void;
-  /** растёт, когда из-за пометок пора перестроить дерево */ rebuild: number;
-  /** на дереве сборка прошлого подбора: вернуть в форму то, что тогда просили */ restore: boolean;
+  /** grows when marks mean it is time to rebuild the tree */ rebuild: number;
+  /** the tree holds a build from an earlier search: bring back what was asked for then */ restore: boolean;
 }
 
-const NARROW = '(max-width: 979px)';   // как в Planner.module.css
-const JEWELS = 'Jewel Sockets';        // как в scripts/build-tree.py
+const NARROW = '(max-width: 979px)';   // same as in Planner.module.css
+const JEWELS = 'Jewel Sockets';        // same as in scripts/build-tree.py
 const SAVED_FORM = 'simple-exile-form';
 interface Form { bonuses: string[] | null; points: string; wanted: string[]; damage: number; sockets: string }
 function readForm(): Form | null {
@@ -63,22 +63,22 @@ const toNumber = (text: string, max: number) => Math.min(max, Math.max(0, Math.f
 
 export default function Planner({ base, starts, classOf, ascendancies, ascendancyOf, onAscendancy, build, filter, keystones, onKeystones, choosing, onChoosing, onStart, report, onBusy, onDone, marks, onClearMarks, byHand, onByHand, rebuild, restore, children }: Props) {
   const [saved] = useState(() => restore ? readForm() : null);
-  // Компонент появляется только в браузере, после загрузки дерева, поэтому ширину можно спросить сразу
+  // The component appears only in the browser, after the tree has loaded, so the width can be read right away
   const [open, setOpen] = useState(() => !matchMedia(NARROW).matches);
-  /** класс для следующего подбора, если на дереве сейчас сборка другого; null: тот же */
+  /** class for the next search if the tree now holds a build of another one; null: the same */
   const [chosen, setChosen] = useState<number | null>(null);
-  /** null: список ещё не трогали, берём бонусы из фильтра */
+  /** null: the list has not been touched yet, take bonuses from the filter */
   const [edited, setBonuses] = useState<string[] | null>(saved?.bonuses ?? null);
   const bonuses = edited ?? filter;
   const [points, setPoints] = useState(saved?.points ?? '');
   const [wanted, setWanted] = useState(saved?.wanted ?? ['', '', '']);
-  /** сколько процентов внимания урону, остальное выживаемости */
+  /** percentage of attention given to damage, the rest goes to survival */
   const [damage, setDamage] = useState(saved?.damage ?? 50);
-  /** сколько гнёзд нужно; пусто: сколько выгодно */
+  /** how many sockets are needed; empty: as many as pay off */
   const [sockets, setSockets] = useState(saved?.sockets ?? '');
   const [keep, setKeep] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
-  /** какое меню открыто */
+  /** which menu is open */
   const [menu, setMenu] = useState<'features' | 'ascendancy' | null>(null);
   const listing = menu === 'features', picking = menu === 'ascendancy';
   const featuresRef = useRef<HTMLButtonElement>(null), listRef = useRef<HTMLElement>(null);
@@ -89,11 +89,11 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
   const busy = progress !== null;
   useEffect(() => onBusy(busy), [busy, onBusy]);
 
-  // Дерево очистили, и выбранный раньше класс можно поставить сразу
+  // The tree was cleared, so the class chosen earlier can be set right away
   useEffect(() => { if (chosen !== null && !build.taken.size) { setChosen(null); onStart(chosen); } }, [chosen, build, onStart]);
 
   const taken = build.taken.size, kept = keep && taken > 0;
-  /** Классы с одного старта отличаются только свойствами части узлов, поэтому смена между ними сборку не трогает */
+  /** Classes with the same start differ only in some node properties, so switching between them does not touch the build */
   function pickHero(picked: Ascendancy) {
     const place = starts.find(s => s.names.includes(picked.class));
     if (!place) return;
@@ -106,22 +106,22 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
   const hero = start === null ? undefined : classOf(start);
   const tree = classTree(base, hero), ascendancy = ascendancyOf(start);
   const wants = marked(marks, 'want').filter(i => !keystones.includes(i)), banned = new Set(marked(marks, 'ban'));
-  /** продолжаем сборку, но запрещённые узлы из неё уходят */
+  /** continue the build, but banned nodes leave it */
   const base2 = kept ? without(tree, build, banned) : undefined;
-  // Продолжая сборку, тратим всё, что осталось
+  // When continuing a build, spend everything that is left
   const budget = base2 ? POINT_LIMIT - base2.taken.size : points === '' ? POINT_LIMIT : toNumber(points, POINT_LIMIT);
   const attributes = wanted.map(text => toNumber(text, 999));
   const allSockets = base.bonuses.find(b => b.title === JEWELS)!.nodes.length;
   const limit = sockets === '' || !bonuses.includes(JEWELS) ? undefined : Math.max(1, toNumber(sockets, allSockets));
   const force = importance(damage / 100), sideOf = new Map(tree.bonuses.map(b => [b.title, b.side]));
-  /** ползунок сдвинут до упора, и этот бонус не нужен */
+  /** the slider is all the way to one side and this bonus is not needed */
   const ignored = (title: string) => { const side = sideOf.get(title); return !!side && !force[side]; };
   const sides = new Set(bonuses.map(title => sideOf.get(title)));
-  // Стороны, для которой ничего не выбрано, может не хватать. Если ползунок её выключил, игрок так и хотел, и советовать нечего
+  // A side with nothing picked may be lacking. If the slider turned it off, the player wanted that and there is nothing to advise
   const absent: Side | undefined = !bonuses.length ? undefined : !sides.has('survival') ? 'survival' : sides.size === 1 ? 'damage' : undefined;
   const advice = absent && force[absent] ? `You haven't picked any ${absent} features. That's fine, but we recommend adding at least one.`
     : '';
-  /** Гнёзда полезны любой сборке. Молчим, если они уже выбраны или есть в сборке, которую продолжаем */
+  /** Sockets are useful to any build. Say nothing if they are already picked or are in the build being continued */
   const jewels = bonuses.length > 0 && !bonuses.includes(JEWELS) && !(kept && [...build.taken].some(i => tree.nodes[i].k === 'jewel'));
   const missing = !ascendancy ? 'Choose an ascendancy'
     : !budget ? (kept ? 'No points left to spend' : 'No points to spend')
@@ -131,7 +131,7 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
     setMenu(next);
     if (next) onChoosing(false); else (picking ? heroRef : featuresRef).current?.focus();
   }
-  // Escape и клик по дереву закрывают меню
+  // Escape and a click on the tree close the menu
   useEffect(() => {
     if (!menu) return;
     const [list, button] = menu === 'features' ? [listRef, featuresRef] : [heroesRef, heroRef];
@@ -145,7 +145,7 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
 
   function choose(on: boolean) {
     setMenu(null);
-    if (matchMedia(NARROW).matches) setOpen(!on);   // на узком экране форма уступает место дереву и потом возвращается
+    if (matchMedia(NARROW).matches) setOpen(!on);   // on a narrow screen the form gives way to the tree and then comes back
     onChoosing(on);
   }
   useEffect(() => {
@@ -155,7 +155,7 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
     return () => removeEventListener('keydown', escape);
   }, [choosing, onChoosing]);
 
-  /** Форма как в начале. Класс у готовой сборки свой, его убираем, только пока дерево пустое */
+  /** The form as it was at first. A finished build has its own class, so it is cleared only while the tree is empty */
   const touched = bonuses.length > 0 || keystones.length > 0 || points !== '' || wanted.some(Boolean) || damage !== 50 || kept || marks.size > 0 || chosen !== null || (!taken && start !== null);
   function reset() {
     setChosen(null);
@@ -175,16 +175,16 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
     if (start === null || !ascendancy) return;
     onChoosing(false);
     setMenu(null);
-    const goals = bonuses.length ? bonuses : ascendancy.features;   // игрок ничего не выбрал: берём то, на чём держится восхождение
-    jobRef.current?.abort();      // пометили ещё один узел, пока шёл подбор: прошлый уже не нужен
+    const goals = bonuses.length ? bonuses : ascendancy.features;   // the player picked nothing: use what the ascendancy relies on
+    jobRef.current?.abort();      // another node was marked while the search was running: the previous one is no longer needed
     const job = jobRef.current = new AbortController();
-    try { localStorage.setItem(SAVED_FORM, JSON.stringify({ bonuses, points, wanted, damage, sockets } satisfies Form)); } catch { /* не запомнится, и ладно */ }
+    try { localStorage.setItem(SAVED_FORM, JSON.stringify({ bonuses, points, wanted, damage, sockets } satisfies Form)); } catch { /* it will not be remembered, and that is fine */ }
     setProgress(0);
     const next = await makeBuild(tree, { start, keep: base2, points: budget, bonuses: goals, ascendancy: { weights: weightsOf(tree, ascendancy), themes: ascendancy.themes }, balance: damage / 100, sockets: limit, keystones: [...keystones, ...wants].filter(i => !banned.has(i)), banned, attributes }, job.signal, setProgress);
     if (job.signal.aborted || !next) return;
     setProgress(null);
     setChosen(null);
-    if (matchMedia(NARROW).matches && !again) setOpen(false);   // на узком экране форма закрывает дерево
+    if (matchMedia(NARROW).matches && !again) setOpen(false);   // on a narrow screen the form covers the tree
     const spent = next.taken.size - (base2?.taken.size ?? 0), lost = wants.filter(i => !next.taken.has(i)), got = sumAttributes(tree, next);
     onDone(next, [
       `${plural(spent, 'point')} spent${spent < budget ? `, ${budget - spent} left over` : ''}`,
@@ -198,7 +198,7 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
       ...ATTRIBUTES.flatMap((name, k) => got[k] < attributes[k] ? [`${name}: only ${got[k]} of ${attributes[k]} fits`] : []),
     ], again);
   }
-  // Пометка поменяла то, каким должно быть дерево. Сборку, которую просили продолжить, сами не трогаем: ждём кнопку
+  // A mark changed what the tree should be. A build the player asked to continue is not touched on its own: wait for the button
   const runRef = useRef(run);
   useEffect(() => { runRef.current = run; });
   const readyRef = useRef(false);
@@ -211,7 +211,7 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
     <button ref={buttonRef} type="button" className={styles.opener} aria-expanded={open} aria-controls="planner" onClick={() => setOpen(!open)}>Build it for me</button>
     <form id="planner" className={styles.planner} aria-label="Build it for me" hidden={!open}
       onScroll={e => e.currentTarget.querySelectorAll<HTMLElement>(':popover-open').forEach(hint => hint.hidePopover())}
-      onKeyDown={e => {   // сначала Escape закрывает подсказку или меню, потом форму, если она поверх дерева
+      onKeyDown={e => {   // Escape first closes a hint or menu, then the form if it is over the tree
         if (e.key !== 'Escape' || menu || choosing || e.currentTarget.querySelector(':popover-open') || !matchMedia(NARROW).matches) return;
         setOpen(false);
         buttonRef.current?.focus();
@@ -369,7 +369,7 @@ export default function Planner({ base, starts, classOf, ascendancies, ascendanc
           <button type="button" className={styles.choose} onClick={() => openMenu(null)}>Done</button>
         </div>
         <div className={styles.list}>
-          {/* Продолжая сборку, сменить можно только восхождение: старт уже занят */}
+          {/* When continuing a build only the ascendancy can change: the start is already taken */}
           <AscendancyPicker ascendancies={kept ? ascendancies.filter(a => starts.find(s => s.index === start)?.names.includes(a.class)) : ascendancies} chosen={ascendancy} onChoose={pickHero} />
         </div>
       </section>, document.body)}

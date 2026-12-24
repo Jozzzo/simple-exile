@@ -6,19 +6,19 @@ import Transparency from './Transparency';
 import styles from './BuildPanel.module.css';
 
 interface Props {
-  /** клики ставят пометки, а не берут узлы */ guide: boolean;
+  /** clicks set marks instead of taking nodes */ guide: boolean;
   build: Build;
-  /** восхождение или класс игрока; оба класса, если он не выбирал */ name: string;
-  /** портрет восхождения */ image: string | undefined;
-  /** сколько очков сейчас; размер сборки значит она вся */ now: number;
+  /** the player's ascendancy or class; both classes if they did not choose */ name: string;
+  /** ascendancy portrait */ image: string | undefined;
+  /** how many points now; the size of the build means all of it */ now: number;
   onNow: (points: number) => void;
-  /** яркость узлов вне сборки, фильтра и поиска, в процентах */ others: number;
-  /** итог подбора, пока сборку не изменили */ report: string[] | null;
+  /** brightness of nodes outside the build, filter and search, in percent */ others: number;
+  /** result of the search, until the build is changed */ report: string[] | null;
   canUndo: boolean;
   onOthers: (percent: number) => void;
   onUndo: () => void;
   onClear: () => void;
-  /** кнопка выгрузки в игру */ children: ReactNode;
+  /** button that exports to the game */ children: ReactNode;
 }
 
 export default function BuildPanel({ guide, build, name, image, now, onNow, others, report, canUndo, onOthers, onUndo, onClear, children }: Props) {

@@ -7,8 +7,8 @@ import type { TreeData } from '@/lib/tree-types';
 import Rich from './Rich';
 import styles from './Summary.module.css';
 
-/** Всё, что даёт сборка. На широком экране список открыт всегда, на узком по кнопке */
-export default function Summary({ guide, tree, build, note }: { /** клики ставят пометки, а не берут узлы */ guide: boolean; tree: TreeData; build: Build; /** о какой части сборки речь */ note?: string }) {
+/** Everything the build gives. On a wide screen the list is always open, on a narrow one it opens with a button */
+export default function Summary({ guide, tree, build, note }: { /** clicks set marks instead of taking nodes */ guide: boolean; tree: TreeData; build: Build; /** which part of the build this is about */ note?: string }) {
   const [open, setOpen] = useState(false);
   const groups = useMemo(() => summarize(tree, build), [tree, build]);
   return (

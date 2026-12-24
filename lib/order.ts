@@ -1,19 +1,19 @@
 import type { Build } from './build';
 import type { TreeData } from './tree-types';
 
-const KEYSTONE = .05;             // в конце: у них есть цена, к которой персонаж в начале не готов
-const JEWEL = 1;                  // пустое гнездо полезно, только когда есть самоцвет
-const PLAIN = .5;                 // узел, эффекта которого нет ни в одном бонусе
-const TRAVEL = .3;                // узел Attribute: в основном дорога
+const KEYSTONE = .05;             // last: they come at a price that a character is not ready for early on
+const JEWEL = 1;                  // an empty socket is only useful once there is a jewel
+const PLAIN = .5;                 // a node whose effect is not in any bonus
+const TRAVEL = .3;                // Attribute node: mostly a road
 
-/** В каком порядке брать узлы сборки: раньше те, что больше дают именно ей. weights: веса узлов для восхождения. Начало списка любой длины связано со стартом. */
+/** The order in which to take build nodes: the ones that give this build the most come first. weights: node weights for the ascendancy. A beginning of the list of any length is connected to the start. */
 export function orderOf(tree: TreeData, { start, taken }: Build, weights?: Float64Array): number[] {
   if (start === null) return [];
   const near = new Map<number, number[]>([start, ...taken].map(i => [i, []]));
   for (const [a, b] of tree.edges) if (near.has(a) && near.has(b)) { near.get(a)!.push(b); near.get(b)!.push(a); }
-  for (const list of near.values()) list.sort((a, b) => a - b);   // порядок не зависит от того, как собирали
+  for (const list of near.values()) list.sort((a, b) => a - b);   // the order does not depend on how the build was put together
 
-  // Тема сборки: чем больше узлов дают бонус, тем раньше он нужен
+  // Theme of the build: the more nodes give a bonus, the earlier it is needed
   const value = new Map<number, number>();
   const shared = tree.bonuses.map(b => b.nodes.flatMap((i, k) => taken.has(i) ? [[i, b.worth[k]]] : []));
   const most = Math.max(1, ...shared.map(list => list.length));
@@ -26,7 +26,7 @@ export function orderOf(tree: TreeData, { start, taken }: Build, weights?: Float
 
   const order: number[] = [], have = new Set([start]);
   while (order.length < taken.size) {
-    // Кратчайшие дороги от того, что уже взято; из равных та, что полезнее
+    // Shortest roads from what is already taken; among equal ones, the more useful
     const steps = new Map([...have].map(i => [i, 0])), gain = new Map([...have].map(i => [i, 0])), back = new Map<number, number>();
     const queue = [...have];
     let best = -1, rate = -1;
@@ -39,7 +39,7 @@ export function orderOf(tree: TreeData, { start, taken }: Build, weights?: Float
         steps.set(j, step); gain.set(j, sum); back.set(j, i);
       }
     }
-    if (best < 0) break;            // остальное не связано со стартом, такого быть не должно
+    if (best < 0) break;            // the rest is not connected to the start, which should never happen
     const path: number[] = [];
     for (let i = best; !have.has(i); i = back.get(i)!) path.unshift(i);
     for (const i of path) { have.add(i); order.push(i); }

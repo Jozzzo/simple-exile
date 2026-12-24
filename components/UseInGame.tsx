@@ -6,9 +6,9 @@ import type { TreeData } from '@/lib/tree-types';
 import Hint from './Hint';
 import styles from './UseInGame.module.css';
 
-/** Скачивает сборку файлом, который открывает Build Planner в самой игре */
-export default function UseInGame({ className, tree, build, order, name, ascendancy }: { className: string; tree: TreeData; build: Build; order: number[]; /** класс */ name: string; ascendancy: Ascendancy | undefined }) {
-  /** какую сборку скачали: после любой правки пояснение исчезает */
+/** Downloads the build as a file that the game's own Build Planner opens */
+export default function UseInGame({ className, tree, build, order, name, ascendancy }: { className: string; tree: TreeData; build: Build; order: number[]; /** class */ name: string; ascendancy: Ascendancy | undefined }) {
+  /** which build was downloaded: the note disappears after any change */
   const [saved, setSaved] = useState<{ build: Build; filename: string } | null>(null);
   if (!build.taken.size) return null;
 

@@ -1,7 +1,7 @@
 """Ascendancies for the page: portraits and node weights. Runs after build-tree.py with npm run data.
 
 Node weight: how often players of the ascendancy take it. The shares are in scripts/usage.json: a one-time snapshot of
-the poe.ninja heatmaps, taken with the site author's permission; this script never contacts poe.ninja. The shares were
+the poe.ninja heatmaps; this script never contacts poe.ninja. The shares were
 read from node colours, so they are accurate to within a few percent.
 If an ascendancy has no snapshot, the weight comes from the texts of its own nodes: closeness of a bonus × how much of it the node gives.
 """
